@@ -1,0 +1,43 @@
+    @Override
+    @Transactional
+    public QuestionResponse updateQuestion(String teacherId, String quizId, String questionId, QuestionRequest request) {
+        Quiz quiz = findOwnedQuiz(teacherId, quizId);
+        return updateQuestionInternal(quiz, questionId, request);
+    }
+
+    @Override
+    @Transactional
+    public QuestionResponse updateQuestionByAdmin(String quizId, String questionId, QuestionRequest request) {
+        Quiz quiz = findQuiz(quizId);
+        return updateQuestionInternal(quiz, questionId, request);
+    }
+
+    private QuestionResponse updateQuestionInternal(Quiz quiz, String questionId, QuestionRequest request) {
+        Question question = findQuestion(questionId);
+        if (!question.getQuiz().getId().equals(quiz.getId())) {
+            throw new ResourceNotFoundException(\"Question not found in this quiz\");
+        }
+        validateQuestionRequest(request);
+
+        question.setText(request.getText());
+        question.setPoints(request.getPoints());
+        question.setOrderIndex(request.getOrderIndex());
+
+        optionRepository.deleteAll(question.getOptions());
+        List<AnswerOption> options = request.getOptions().stream()
+                .map(option -> AnswerOption.builder()
+                        .question(question)
+                        .text(option.getText())
+                        .correct(option.isCorrect())
+                        .build())
+                .toList();
+        question.setOptions(optionRepository.saveAll(options));
+        Question saved = questionRepository.save(question);
+
+        if (quiz.getStatus() == QuizStatus.PUBLISHED) {
+            validatePassingScore(quiz.getPassingScore(), mapper.totalPoints(quiz));
+        }
+        return mapper.toQuestionResponse(saved, true);
+    }
+}
+

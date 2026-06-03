@@ -49,10 +49,12 @@ public class SecurityConfig {
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of(
+        config.setAllowedOriginPatterns(List.of(
                 "http://localhost:3000", "http://127.0.0.1:3000",
                 "http://localhost:5173", "http://127.0.0.1:5173",
-                "http://169.254.9.184:3000"
+                "http://169.254.9.184:3000",
+                "https://YOUR_DOMAIN",
+                "https://*.ngrok-free.app"
         ));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         config.setAllowedHeaders(List.of("*"));

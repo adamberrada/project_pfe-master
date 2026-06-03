@@ -9,8 +9,10 @@ import com.anouar.elearning.ai.dto.QuizAiTemplate;
 import com.anouar.elearning.ai.exception.AIProcessingException;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.util.List;
 import java.util.Objects;
@@ -34,9 +36,16 @@ public class AiIntegrationService {
             """;
 
     private final ChatClient chatClient;
+    private final boolean apiKeyAvailable;
 
-    public AiIntegrationService(ChatClient.Builder chatClientBuilder) {
+    public AiIntegrationService(ChatClient.Builder chatClientBuilder,
+                                @Value("${spring.ai.openai.api-key:}") String apiKey) {
         this.chatClient = chatClientBuilder.build();
+        this.apiKeyAvailable = apiKey != null && !apiKey.isBlank()
+                && !apiKey.equals("dummy") && !apiKey.startsWith("${");
+        if (!this.apiKeyAvailable) {
+            System.err.println("WARN: OPENAI_API_KEY non definie — le service IA ne fonctionnera pas.");
+        }
     }
 
     public QuizAiTemplate generateQuiz(String courseContent, int questionCount, String difficulty) {
@@ -141,6 +150,9 @@ public class AiIntegrationService {
     }
 
     public String chat(List<ChatRequest.ChatMessage> messages) {
+        if (!apiKeyAvailable) {
+            return "Le service IA n'est pas configure. Contactez l'administrateur pour activer la cle API.";
+        }
         try {
             var request = chatClient.prompt()
                     .system(CHAT_SYSTEM_PROMPT);

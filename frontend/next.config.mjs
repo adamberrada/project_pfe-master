@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  allowedDevOrigins: ['192.168.56.1', '169.254.9.184'],
+  allowedDevOrigins: ['2c84-105-155-80-233.ngrok-free.app'],
   typescript: {
     ignoreBuildErrors: true,
   },

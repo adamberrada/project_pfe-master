@@ -70,7 +70,7 @@ export default function LoginPage() {
               </TabsList>
               {(["LEARNER", "TEACHER", "ADMIN"] as const).map((r) => (
                 <TabsContent key={r} value={r}>
-                  <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                  <form onSubmit={handleSubmit} className="flex flex-col gap-4" suppressHydrationWarning>
                     <div className="flex flex-col gap-2">
                       <Label htmlFor="email">Email</Label>
                       <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="vous@exemple.com" />

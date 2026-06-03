@@ -7,6 +7,7 @@ import com.anouar.elearning.notification.entity.NotificationSetting;
 import com.anouar.elearning.notification.entity.NotificationStatus;
 import com.anouar.elearning.notification.service.NotificationService;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -21,7 +22,10 @@ public class UserNotificationController {
     private final NotificationService notificationService;
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter stream(Authentication authentication) {
+    public SseEmitter stream(Authentication authentication, HttpServletResponse response) {
+        response.setHeader("X-Accel-Buffering", "no");
+        response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        response.setHeader("Connection", "keep-alive");
         return notificationService.subscribe(authentication.getName());
     }
 

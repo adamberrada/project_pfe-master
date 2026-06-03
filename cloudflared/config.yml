@@ -1,0 +1,21 @@
+# Cloudflare Tunnel configuration
+# Replace YOUR_DOMAIN with your actual domain (e.g., elearning.example.com)
+# Installation: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
+# Auth: cloudflared tunnel login
+# Create tunnel: cloudflared tunnel create elearning-tunnel
+# DNS: cloudflared tunnel route dns elearning-tunnel YOUR_DOMAIN
+
+tunnel: elearning-tunnel
+credentials-file: C:\.cloudflared\elearning-tunnel.json
+
+ingress:
+  # Frontend (Next.js) — all traffic goes through here
+  - hostname: YOUR_DOMAIN
+    service: http://localhost:3000
+    originRequest:
+      # SSE support — disable buffering for streaming endpoints
+      noTLSVerify: false
+      noHappyEyeballs: false
+
+  # Fallback — reject requests that don't match any hostname
+  - service: http_status:404

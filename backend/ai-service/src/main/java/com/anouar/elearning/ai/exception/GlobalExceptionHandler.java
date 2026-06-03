@@ -8,6 +8,8 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.context.request.WebRequest;
 
 import java.time.LocalDateTime;
@@ -19,7 +21,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AIProcessingException.class)
     public ResponseEntity<ErrorResponse> handleAIProcessingException(AIProcessingException ex, WebRequest request) {
-        return buildErrorResponse(ex.getMessage(), HttpStatus.BAD_GATEWAY, request, null);
+        return buildErrorResponse("Service IA temporairement indisponible. Veuillez reessayer plus tard.", HttpStatus.SERVICE_UNAVAILABLE, request, null);
+    }
+
+    @ExceptionHandler({HttpClientErrorException.class, HttpServerErrorException.class})
+    public ResponseEntity<ErrorResponse> handleUpstreamApiError(Exception ex, WebRequest request) {
+        return buildErrorResponse("Le fournisseur IA est inaccessible (cle API manquante ou quota depasse).", HttpStatus.SERVICE_UNAVAILABLE, request, null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

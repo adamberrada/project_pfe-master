@@ -264,6 +264,7 @@ export function AIAssistant() {
               sendMessage()
             }}
             className="flex items-center gap-2"
+            suppressHydrationWarning
           >
             <Input
               ref={inputRef}

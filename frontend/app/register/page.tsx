@@ -69,7 +69,7 @@ export default function RegisterPage() {
                 <TabsTrigger value="TEACHER">Enseignant</TabsTrigger>
               </TabsList>
             </Tabs>
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4" suppressHydrationWarning>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="name">Nom complet</Label>
                 <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Votre nom" />

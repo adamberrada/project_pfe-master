@@ -58,8 +58,8 @@ const levelLabels: Record<Course["level"], string> = {
   ADVANCED: "Avancé",
 }
 
-type Draft = { title: string; description: string; level: Course["level"]; categoryId: string; subCategoryId: string; durationHours: number; tags: string; thumbnailUrl?: string }
-const emptyDraft: Draft = { title: "", description: "", level: "BEGINNER", categoryId: "", subCategoryId: "", durationHours: 0, tags: "", thumbnailUrl: undefined }
+type Draft = { title: string; description: string; level: Course["level"]; categoryId: string; subCategoryId: string; price: number; durationHours: number; tags: string; thumbnailUrl?: string }
+const emptyDraft: Draft = { title: "", description: "", level: "BEGINNER", categoryId: "", subCategoryId: "", price: 0, durationHours: 0, tags: "", thumbnailUrl: undefined }
 
 export default function TeacherCoursesPage() {
   const { data, isLoading, mutate } = useSWR("teacher-courses", () => courseApi.listTeacherCourses())
@@ -78,7 +78,7 @@ export default function TeacherCoursesPage() {
   }
   function openEdit(course: Course) {
     setEditing(course)
-    setDraft({ title: course.title, description: course.description, level: course.level, categoryId: course.categoryId ?? "", subCategoryId: course.subCategoryId ?? "", durationHours: course.durationHours, tags: course.tags?.join(", ") ?? "", thumbnailUrl: course.thumbnailUrl })
+    setDraft({ title: course.title, description: course.description, level: course.level, categoryId: course.categoryId ?? "", subCategoryId: course.subCategoryId ?? "", price: course.price ?? 0, durationHours: course.durationHours, tags: course.tags?.join(", ") ?? "", thumbnailUrl: course.thumbnailUrl })
     setOpen(true)
   }
 
@@ -368,6 +368,12 @@ export default function TeacherCoursesPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="price">Prix (€)</Label>
+                  <Input id="price" type="number" min={0} step={0.01} value={draft.price} onChange={(e) => setDraft({ ...draft, price: parseFloat(e.target.value) || 0 })} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="duration">Durée (heures)</Label>
                   <Input id="duration" type="number" min={0} value={draft.durationHours} onChange={(e) => setDraft({ ...draft, durationHours: parseInt(e.target.value) || 0 })} />

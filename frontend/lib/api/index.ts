@@ -35,6 +35,7 @@ import type {
   PomodoroSession,
   PomodoroStats,
   Quiz,
+  Review,
   QuizRemediation,
   QuizResult,
   Role,
@@ -42,6 +43,13 @@ import type {
   SubCategory,
   TeacherDashboard,
   User,
+  LearnerOverview,
+  DailyActivityPoint,
+  QuizAttemptItem,
+  StreakInfo,
+  XpHistoryPoint,
+  AchievementItem,
+  CourseSuggestion,
 } from "./types"
 
 function normalizeNotification(raw: unknown): Notification {
@@ -210,10 +218,13 @@ export const courseApi = {
   uploadThumbnail: async (file: File) => {
     const formData = new FormData()
     formData.append("file", file)
-    const token = (await import("./token")).getToken()
+    const user = getStoredUser()
+    const headers: Record<string, string> = {}
+    if (user?.id) headers["X-User-Id"] = user.id
+    if (user?.role) headers["X-User-Role"] = user.role
     const res = await fetch("/backend/course/api/teacher/courses/upload/thumbnail", {
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers,
       body: formData,
     })
     if (!res.ok) throw new Error("Upload failed")
@@ -223,10 +234,13 @@ export const courseApi = {
   uploadVideo: async (file: File) => {
     const formData = new FormData()
     formData.append("file", file)
-    const token = (await import("./token")).getToken()
+    const user = getStoredUser()
+    const headers: Record<string, string> = {}
+    if (user?.id) headers["X-User-Id"] = user.id
+    if (user?.role) headers["X-User-Role"] = user.role
     const res = await fetch("/backend/course/api/teacher/courses/upload/video", {
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers,
       body: formData,
     })
     if (!res.ok) throw new Error("Upload failed")
@@ -237,6 +251,40 @@ export const courseApi = {
   // Public
   listPublicCourses: async () =>
     normalizeCourses(await request<Course[]>("course", "/api/public/courses", { mock: mock.mockCourses.filter((c) => c.status === "PUBLISHED") })),
+  searchPublicCourses: async (params?: {
+    keyword?: string
+    tag?: string
+    categoryId?: string
+    subCategoryId?: string
+    level?: string
+    minPrice?: number
+    maxPrice?: number
+    sortBy?: string
+  }) => {
+    const search = new URLSearchParams()
+    if (params?.keyword) search.set("keyword", params.keyword)
+    if (params?.tag) search.set("tag", params.tag)
+    if (params?.categoryId) search.set("categoryId", params.categoryId)
+    if (params?.subCategoryId) search.set("subCategoryId", params.subCategoryId)
+    if (params?.level) search.set("level", params.level)
+    if (params?.minPrice != null) search.set("minPrice", String(params.minPrice))
+    if (params?.maxPrice != null) search.set("maxPrice", String(params.maxPrice))
+    if (params?.sortBy) search.set("sortBy", params.sortBy)
+    const qs = search.toString()
+    return normalizeCourses(
+      await request<Course[]>("course", `/api/public/courses${qs ? `?${qs}` : ""}`, {
+        mock: mock.mockCourses.filter((c) => c.status === "PUBLISHED"),
+      }),
+    )
+  },
+  getRecommendedCourses: async () =>
+    normalizeCourses(await request<Course[]>("course", "/api/public/courses/recommended", { mock: mock.mockCourses.filter((c) => c.status === "PUBLISHED").slice(0, 6) })),
+  searchSuggestions: async (q: string) =>
+    request<string[]>("course", `/api/public/courses/suggestions?q=${encodeURIComponent(q)}`, { mock: [] }),
+  getCourseReviews: async (courseId: string) =>
+    request<Review[]>("course", `/api/public/courses/${courseId}/reviews`, { mock: [] }),
+  getCourseProgress: async (courseId: string) =>
+    request<{ progress: number; canReview: boolean }>("course", `/api/public/courses/${courseId}/progress`, { mock: { progress: 0, canReview: false } }),
   getPublicCourse: async (id: string) =>
     normalizeCourse(await request<Course>("course", `/api/public/courses/${id}`, { mock: mock.mockCourses.find((c) => c.id === id)! })),
   getTeacherCourse: async (id: string) =>
@@ -924,6 +972,25 @@ export const analyticsApi = {
     normalizePlatformSummary(
       await request<unknown>("analytics", "/api/analytics/admin/platform-summary", { mock: mock.mockPlatformSummary }),
     ),
+
+  // ======================== MONKEYTYPE-STYLE ANALYTICS ========================
+  learnerOverview: () =>
+    request<LearnerOverview>("analytics", "/api/analytics/learner/overview", { mock: undefined }),
+
+  learnerActivity: (days = 30) =>
+    request<DailyActivityPoint[]>("analytics", `/api/analytics/learner/activity?days=${days}`, { mock: undefined }),
+
+  learnerQuizHistory: (days = 90, limit = 50) =>
+    request<QuizAttemptItem[]>("analytics", `/api/analytics/learner/quiz-history?days=${days}&limit=${limit}`, { mock: undefined }),
+
+  learnerStreak: () =>
+    request<StreakInfo>("analytics", "/api/analytics/learner/streak", { mock: undefined }),
+
+  learnerXpHistory: (days = 30) =>
+    request<XpHistoryPoint[]>("analytics", `/api/analytics/learner/xp-history?days=${days}`, { mock: undefined }),
+
+  learnerAchievements: () =>
+    request<AchievementItem[]>("analytics", "/api/analytics/learner/achievements", { mock: undefined }),
 }
 
 /* ============================ POMODORO (course-service 8082) ============================ */

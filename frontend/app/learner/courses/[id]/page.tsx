@@ -8,6 +8,7 @@ import {
   Clock,
   GraduationCap,
   Heart,
+  Lock,
   Star,
   Tag,
   Users,
@@ -30,6 +31,11 @@ const levelLabels = { BEGINNER: "Débutant", INTERMEDIATE: "Intermédiaire", ADV
 export default function LearnerCourseDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { data: course, error, isLoading } = useSWR(["course", id], () => courseApi.getPublicCourse(id))
+  const { data: progressData } = useSWR(
+    id ? ["course-progress", id] : null,
+    () => courseApi.getCourseProgress(id),
+    { revalidateOnFocus: false },
+  )
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null)
   const [rating, setRating] = useState(5)
   const [comment, setComment] = useState("")
@@ -264,19 +270,33 @@ export default function LearnerCourseDetailPage() {
                     <CardTitle className="text-base">Laisser un avis</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <form onSubmit={submitReview} className="flex flex-col gap-4">
-                      <div className="flex items-center gap-1">
-                        {Array.from({ length: 5 }).map((_, i) => (
-                          <button key={i} type="button" onClick={() => setRating(i + 1)} aria-label={`Note ${i + 1}`}>
-                            <Star className={i < rating ? "size-7 fill-chart-4 text-chart-4" : "size-7 text-muted-foreground/30"} />
-                          </button>
-                        ))}
+                    {progressData && !progressData.canReview ? (
+                      <div className="flex flex-col items-center gap-3 py-4 text-center">
+                        <Lock className="size-8 text-muted-foreground/50" />
+                        <div>
+                          <p className="text-sm font-medium">Progression insuffisante</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Vous devez avoir terminé au moins 80% du cours pour laisser un avis.
+                            Actuellement : {Math.round(progressData.progress)}%
+                          </p>
+                        </div>
+                        <Progress value={progressData.progress} className="h-2 w-full" />
                       </div>
-                      <Textarea placeholder="Partagez votre expérience..." value={comment} onChange={(e) => setComment(e.target.value)} required />
-                      <Button type="submit" disabled={busy}>
-                        Publier
-                      </Button>
-                    </form>
+                    ) : (
+                      <form onSubmit={submitReview} className="flex flex-col gap-4">
+                        <div className="flex items-center gap-1">
+                          {Array.from({ length: 5 }).map((_, i) => (
+                            <button key={i} type="button" onClick={() => setRating(i + 1)} aria-label={`Note ${i + 1}`}>
+                              <Star className={i < rating ? "size-7 fill-chart-4 text-chart-4" : "size-7 text-muted-foreground/30"} />
+                            </button>
+                          ))}
+                        </div>
+                        <Textarea placeholder="Partagez votre expérience..." value={comment} onChange={(e) => setComment(e.target.value)} required />
+                        <Button type="submit" disabled={busy}>
+                          Publier
+                        </Button>
+                      </form>
+                    )}
                   </CardContent>
                 </Card>
               </div>

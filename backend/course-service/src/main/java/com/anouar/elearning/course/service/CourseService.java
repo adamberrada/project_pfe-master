@@ -10,10 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -32,6 +31,7 @@ public class CourseService {
     private final CourseEnrollmentRepository enrollmentRepository;
     private final LessonProgressRepository progressRepository;
     private final CourseMapper mapper;
+    private final FileStorageService fileStorageService;
 
     @Transactional
     public CourseResponse createCourse(String instructorId, CourseRequest request) {
@@ -59,7 +59,18 @@ public class CourseService {
     public CourseResponse updateCourse(String instructorId, String courseId, CourseRequest request) {
         Course course = findOwnedCourse(instructorId, courseId);
         if (course.getStatus() == CourseStatus.PUBLISHED) {
-            throw new BusinessException("A published course must be archived before structural modification");
+            boolean isStructural = !course.getTitle().equals(request.getTitle())
+                    || !course.getDescription().equals(request.getDescription());
+            if (isStructural) {
+                throw new BusinessException("A published course must be archived before structural modification");
+            }
+        }
+
+        // Delete old thumbnail if a new one is provided
+        String oldThumbnail = course.getThumbnailUrl();
+        String newThumbnail = request.getThumbnailUrl();
+        if (newThumbnail != null && !newThumbnail.equals(oldThumbnail) && oldThumbnail != null) {
+            fileStorageService.deleteFile(oldThumbnail);
         }
 
         Category category = findCategory(request.getCategoryId());
@@ -68,11 +79,11 @@ public class CourseService {
         course.setDescription(request.getDescription());
         course.setCategory(category);
         course.setSubCategory(subCategory);
-        course.setThumbnailUrl(request.getThumbnailUrl());
         course.setLevel(request.getLevel());
         course.setPrice(request.getPrice());
         course.setDurationInMinutes(request.getDurationInMinutes());
         course.setTags(request.getTags() == null ? new HashSet<>() : request.getTags());
+        course.setThumbnailUrl(newThumbnail);
 
         return mapper.toCourseResponse(courseRepository.save(course));
     }
@@ -419,6 +430,10 @@ public class CourseService {
     public ReviewResponse reviewCourse(String learnerId, String courseId, ReviewRequest request) {
         Course course = findPublishedCourse(courseId);
         checkEnrolled(learnerId, course);
+        double progress = getLearnerCourseProgress(learnerId, courseId);
+        if (progress < 80.0) {
+            throw new BusinessException("Vous devez avoir terminé au moins 80% du cours avant de laisser un avis");
+        }
         CourseReview review = reviewRepository.findByLearnerIdAndCourseId(learnerId, courseId)
                 .orElse(CourseReview.builder().learnerId(learnerId).course(course).build());
         review.setRating(request.getRating());
@@ -434,6 +449,81 @@ public class CourseService {
         enrollment.setUnenrolledAt(LocalDateTime.now());
         enrollmentRepository.save(enrollment);
     }
+
+    // ======================== RECOMMENDATIONS ========================
+
+    public List<CourseResponse> getRecommendedCourses(String learnerId) {
+        List<Course> published = courseRepository.findByStatus(CourseStatus.PUBLISHED);
+        List<Course> scored = published.stream()
+                .map(c -> {
+                    long enrollmentCount = courseRepository.countEnrollmentsByCourseId(c.getId());
+                    long favoriteCount = courseRepository.countFavoritesByCourseId(c.getId());
+                    List<CourseReview> reviews = reviewRepository.findByCourseId(c.getId());
+                    double avgRating = reviews.stream().mapToInt(CourseReview::getRating).average().orElse(0.0);
+                    int reviewCount = reviews.size();
+                    double score = enrollmentCount * 3 + favoriteCount * 2 + avgRating * (reviewCount > 0 ? 1 : 0) + reviewCount * 0.5;
+                    return Map.entry(c, score);
+                })
+                .sorted((a, b) -> Double.compare(b.getValue(), a.getValue()))
+                .limit(12)
+                .map(Map.Entry::getKey)
+                .toList();
+        return enrichWithFavorites(enrichWithRatings(mapper.toCourseResponses(scored)), learnerId);
+    }
+
+    // ======================== ENHANCED SEARCH ========================
+
+    public List<CourseResponse> searchPublishedCourses(
+            String keyword, String tag, String categoryId, String subCategoryId,
+            CourseLevel level, BigDecimal minPrice, BigDecimal maxPrice,
+            String sortBy, String learnerId
+    ) {
+        List<Course> results = courseRepository.searchPublished(
+                blankToNull(keyword), blankToNull(tag),
+                blankToNull(categoryId), blankToNull(subCategoryId),
+                level, minPrice, maxPrice);
+        List<CourseResponse> responses = enrichWithFavorites(enrichWithRatings(mapper.toCourseResponses(results)), learnerId);
+
+        Comparator<CourseResponse> comparator = switch (blankToNull(sortBy) != null ? sortBy : "popularity") {
+            case "rating" -> Comparator.comparingDouble(CourseResponse::getAverageRating).reversed();
+            case "price-asc" -> Comparator.comparingDouble(r -> r.getPrice().doubleValue());
+            case "price-desc" -> Comparator.comparingDouble(r -> r.getPrice().doubleValue());
+            case "newest" -> Comparator.comparing(CourseResponse::getCreatedAt).reversed();
+            case "popularity" ->
+                    Comparator.<CourseResponse>comparingInt(r -> r.getRatingCount() != null ? r.getRatingCount() : 0).reversed()
+                            .thenComparingDouble(r -> r.getAverageRating() != null ? r.getAverageRating() : 0.0);
+            default -> Comparator.comparing(CourseResponse::getTitle);
+        };
+        responses.sort(comparator);
+        return responses;
+    }
+
+    public List<String> searchSuggestions(String keyword) {
+        if (keyword == null || keyword.isBlank()) return List.of();
+        return courseRepository.searchSuggestions(keyword).stream().limit(5).toList();
+    }
+
+    // ======================== REVIEWS ========================
+
+    public List<ReviewResponse> getCourseReviews(String courseId) {
+        Course course = findCourse(courseId);
+        return reviewRepository.findByCourseId(course.getId())
+                .stream().map(mapper::toReviewResponse).toList();
+    }
+
+    public double getLearnerCourseProgress(String learnerId, String courseId) {
+        int totalLessons = lessonRepository.countByChapterCourseId(courseId);
+        if (totalLessons == 0) return 0;
+        int completed = progressRepository.countByLearnerIdAndLessonChapterCourseIdAndCompletedTrue(learnerId, courseId);
+        return (completed * 100.0) / totalLessons;
+    }
+
+    public boolean canReviewCourse(String learnerId, String courseId) {
+        double progress = getLearnerCourseProgress(learnerId, courseId);
+        return progress >= 80.0;
+    }
+
+    // ======================== HELPERS ========================
 
     private CourseResponse enrichWithProgress(CourseResponse response, String learnerId) {
         if (learnerId == null) return response;

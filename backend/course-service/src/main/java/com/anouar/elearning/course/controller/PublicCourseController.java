@@ -3,7 +3,9 @@ package com.anouar.elearning.course.controller;
 import com.anouar.elearning.course.dto.ApiResponse;
 import com.anouar.elearning.course.dto.CategoryResponse;
 import com.anouar.elearning.course.dto.CourseResponse;
+import com.anouar.elearning.course.dto.ReviewResponse;
 import com.anouar.elearning.course.dto.SubCategoryResponse;
+import com.anouar.elearning.course.entity.CourseLevel;
 import com.anouar.elearning.course.security.SecurityUtils;
 import com.anouar.elearning.course.service.CategoryService;
 import com.anouar.elearning.course.service.CourseService;
@@ -15,7 +17,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/public")
@@ -30,11 +34,40 @@ public class PublicCourseController {
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) String subCategoryId,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String tag
+            @RequestParam(required = false) String tag,
+            @RequestParam(required = false) CourseLevel level,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false, defaultValue = "popularity") String sortBy
     ) {
+        String learnerId = SecurityUtils.currentUserIdOrNull();
+        if (keyword != null || tag != null || categoryId != null || subCategoryId != null
+                || level != null || minPrice != null || maxPrice != null || !"popularity".equals(sortBy)) {
+            return ResponseEntity.ok(ApiResponse.success(
+                    "Published courses retrieved successfully!",
+                    courseService.searchPublishedCourses(keyword, tag, categoryId, subCategoryId,
+                            level, minPrice, maxPrice, sortBy, learnerId)
+            ));
+        }
         return ResponseEntity.ok(ApiResponse.success(
                 "Published courses retrieved successfully!",
-                courseService.browsePublishedCourses(categoryId, subCategoryId, keyword, tag, SecurityUtils.currentUserIdOrNull())
+                courseService.browsePublishedCourses(categoryId, subCategoryId, keyword, tag, learnerId)
+        ));
+    }
+
+    @GetMapping("/courses/recommended")
+    public ResponseEntity<ApiResponse<List<CourseResponse>>> getRecommendedCourses() {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Recommended courses retrieved successfully!",
+                courseService.getRecommendedCourses(SecurityUtils.currentUserIdOrNull())
+        ));
+    }
+
+    @GetMapping("/courses/suggestions")
+    public ResponseEntity<ApiResponse<List<String>>> getSuggestions(@RequestParam String q) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Suggestions retrieved successfully!",
+                courseService.searchSuggestions(q)
         ));
     }
 
@@ -52,6 +85,26 @@ public class PublicCourseController {
                 "Course outline retrieved successfully!",
                 courseService.getPublishedCourse(courseId, SecurityUtils.currentUserIdOrNull())
         ));
+    }
+
+    @GetMapping("/courses/{courseId}/reviews")
+    public ResponseEntity<ApiResponse<List<ReviewResponse>>> getCourseReviews(@PathVariable String courseId) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Course reviews retrieved successfully!",
+                courseService.getCourseReviews(courseId)
+        ));
+    }
+
+    @GetMapping("/courses/{courseId}/progress")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getLearnerProgress(@PathVariable String courseId) {
+        String learnerId = SecurityUtils.currentUserIdOrNull();
+        if (learnerId == null) {
+            return ResponseEntity.ok(ApiResponse.success("Progress retrieved!", Map.of("progress", 0.0, "canReview", false)));
+        }
+        double progress = courseService.getLearnerCourseProgress(learnerId, courseId);
+        boolean canReview = courseService.canReviewCourse(learnerId, courseId);
+        return ResponseEntity.ok(ApiResponse.success("Progress retrieved!",
+                Map.of("progress", progress, "canReview", canReview)));
     }
 
     @GetMapping("/categories")

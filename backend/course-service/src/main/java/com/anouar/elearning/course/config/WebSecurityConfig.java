@@ -38,7 +38,7 @@ public class WebSecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/public/**", "/h2-console/**").permitAll()
+                        .requestMatchers("/api/public/**", "/uploads/**", "/h2-console/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(new MaintenanceFilter(maintenanceService), UsernamePasswordAuthenticationFilter.class)

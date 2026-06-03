@@ -1,7 +1,7 @@
 "use client"
 
 import useSWR from "swr"
-import { Users, BookOpen, Clock, UserPlus, Activity } from "lucide-react"
+import { Users, BookOpen, Clock, UserPlus, Activity, Zap, DollarSign } from "lucide-react"
 import { analyticsApi, type PlatformSummary } from "@/lib/api"
 import { DashboardGate } from "@/components/dashboard-gate"
 import { PageHeader } from "@/components/page-header"
@@ -51,6 +51,8 @@ function AdminDashboardContent({ data }: { data: PlatformSummary }) {
         <AdminStatCard label="Apprenants actifs" value={data.activeLearners.toLocaleString()} icon={Activity} />
         <AdminStatCard label="Cours" value={data.totalCourses} icon={BookOpen} />
         <AdminStatCard label="En attente" value={data.pendingApprovals} icon={Clock} hint="Cours a valider" />
+        <AdminStatCard label="Revenus" value={`${data.totalRevenue.toLocaleString()}€`} icon={DollarSign} />
+        <AdminStatCard label="XP Total" value={(data.totalXp ?? 0).toLocaleString()} icon={Zap} hint="Points d'expérience" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

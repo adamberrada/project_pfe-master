@@ -233,6 +233,8 @@ export interface LearnerDashboard {
   hoursLearned: number
   certificates: number
   streakDays: number
+  totalXp: number
+  level: number
   weeklyGoalMinutes: number
   weeklyActivity: { day: string; minutes: number }[]
   recentCourses: { id: string; title: string; progress: number }[]
@@ -258,6 +260,7 @@ export interface PlatformSummary {
   totalUsers: number
   totalCourses: number
   totalRevenue: number
+  totalXp: number
   pendingApprovals: number
   activeLearners: number
   newUsersThisMonth: number
@@ -314,4 +317,71 @@ export type LegalType = "about" | "privacy" | "terms"
 export interface LegalPage {
   type: LegalType
   content: string
+}
+
+// ======================== MONKEYTYPE-STYLE ANALYTICS ========================
+
+export interface DailyActivityPoint {
+  date: string
+  minutesSpent: number
+  lessonsCompleted: number
+  quizzesTaken: number
+  xpEarned: number
+}
+
+export interface QuizAttemptItem {
+  id: number
+  quizId: string
+  quizTitle: string
+  courseId: string
+  courseTitle: string
+  scorePercent: number
+  passed: boolean
+  attemptedAt: string
+}
+
+export interface StreakInfo {
+  currentStreak: number
+  longestStreak: number
+  lastActivityDate: string | null
+  activeToday: boolean
+}
+
+export interface XpHistoryPoint {
+  date: string
+  amount: number
+  reason: string
+}
+
+export interface AchievementItem {
+  id: number
+  code: string
+  label: string
+  description: string
+  iconUrl?: string
+  earnedAt: string
+}
+
+export interface CourseSuggestion {
+  title: string
+}
+
+export interface LearnerOverview {
+  learnerId: string
+  totalTimeSpentInMinutes: number
+  totalLessonsCompleted: number
+  totalQuizzesTaken: number
+  totalXp: number
+  level: number
+  currentStreak: number
+  longestStreak: number
+  averageQuizScore: number
+  bestQuizScore: number
+  bestQuizTitle: string
+  weeklyActivityCount: number
+  achievementsUnlocked: number
+  recentActivity: DailyActivityPoint[]
+  recentQuizzes: QuizAttemptItem[]
+  streak: StreakInfo
+  achievements: AchievementItem[]
 }

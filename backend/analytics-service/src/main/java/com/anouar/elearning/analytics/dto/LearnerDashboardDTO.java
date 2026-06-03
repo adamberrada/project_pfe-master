@@ -8,5 +8,8 @@ public record LearnerDashboardDTO(
         int totalLessonsCompleted,
         List<String> recentQuizzes,
         double engagementScore,
+        long totalXp,
+        int level,
+        int currentStreak,
         List<String> adaptiveSuggestions) {}
 

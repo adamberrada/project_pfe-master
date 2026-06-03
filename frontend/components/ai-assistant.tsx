@@ -277,7 +277,7 @@ export function AIAssistant() {
                   : "Posez une question..."
               }
               disabled={loading || available === false}
-              className="flex-1 border-white/10 bg-white/5 text-sm text-white placeholder:text-gray-500 focus-visible:ring-violet-500"
+              className="flex-1 border-white/10 bg-white/5 text-white placeholder:text-gray-500 focus-visible:ring-violet-500"
             />
             <Button
               type="submit"

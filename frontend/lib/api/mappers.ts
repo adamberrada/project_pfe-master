@@ -230,7 +230,9 @@ export function normalizeLearnerDashboard(raw: unknown): LearnerDashboard {
       completedCourses: Number(d.completedCourses ?? 0),
       hoursLearned: Number(d.hoursLearned ?? 0),
       certificates: Number(d.certificates ?? 0),
-      streakDays: Number(d.streakDays ?? 0),
+      streakDays: Number(d.streakDays ?? d.currentStreak ?? 0),
+      totalXp: Number(d.totalXp ?? 0),
+      level: Number(d.level ?? 1),
       weeklyGoalMinutes: Number(d.weeklyGoalMinutes ?? 420),
       weeklyActivity: Array.isArray(d.weeklyActivity) ? (d.weeklyActivity as LearnerDashboard["weeklyActivity"]) : emptyWeeklyActivity(),
       recentCourses: Array.isArray(d.recentCourses) ? (d.recentCourses as LearnerDashboard["recentCourses"]) : [],
@@ -243,13 +245,16 @@ export function normalizeLearnerDashboard(raw: unknown): LearnerDashboard {
   const totalMinutes = Number(d.totalTimeSpentInMinutes ?? 0)
   const lessons = Number(d.totalLessonsCompleted ?? 0)
   const suggestions = asStringArray(d.adaptiveSuggestions)
+  const streak = asRecord(d.streak)
 
   return {
     enrolledCourses: lessons > 0 ? Math.max(1, Math.ceil(lessons / 3)) : 0,
     completedCourses: 0,
     hoursLearned: Math.round(totalMinutes / 60),
     certificates: 0,
-    streakDays: Math.max(0, Math.round(Number(d.engagementScore ?? 0))),
+    streakDays: Number(streak?.currentStreak ?? d.currentStreak ?? Math.max(0, Math.round(Number(d.engagementScore ?? 0)))),
+    totalXp: Number(d.totalXp ?? 0),
+    level: Number(d.level ?? 1),
     weeklyGoalMinutes: 420,
     weeklyActivity: totalMinutes > 0 ? distributeMinutes(totalMinutes) : emptyWeeklyActivity(),
     recentCourses: [],
@@ -327,6 +332,7 @@ export function normalizePlatformSummary(raw: unknown): PlatformSummary {
       totalUsers: Number(d.totalUsers),
       totalCourses: Number(d.totalCourses ?? 0),
       totalRevenue: Number(d.totalRevenue ?? 0),
+      totalXp: Number(d.totalXp ?? 0),
       pendingApprovals: Number(d.pendingApprovals ?? 0),
       activeLearners: Number(d.activeLearners ?? 0),
       newUsersThisMonth: Number(d.newUsersThisMonth ?? 0),
@@ -357,10 +363,13 @@ export function normalizePlatformSummary(raw: unknown): PlatformSummary {
     }))
   }
 
+  const totalXp = Number(d.totalXp ?? 0)
+
   return {
     totalUsers: activeUsers,
     totalCourses: categories.length,
     totalRevenue: revenue,
+    totalXp,
     pendingApprovals: 0,
     activeLearners: activeUsers,
     newUsersThisMonth: Math.max(0, Math.round(activeUsers * 0.1)),

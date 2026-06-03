@@ -14,5 +14,6 @@ public class LearnerDailyActivity {
     private int timeSpentInMinutes;
     private int lessonsCompletedCount;
     private int quizTakenCount;
+    private int xpEarned;
 }
 

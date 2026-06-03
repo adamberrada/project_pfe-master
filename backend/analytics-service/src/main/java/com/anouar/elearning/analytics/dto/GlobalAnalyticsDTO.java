@@ -8,6 +8,7 @@ public record GlobalAnalyticsDTO(
         long activeUsers,
         long globalEnrollments,
         BigDecimal totalRevenue,
+        long totalXp,
         List<String> top5Categories,
         Map<String, Long> activityCurve,
         double generalEngagementRate) {}

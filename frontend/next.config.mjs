@@ -9,6 +9,8 @@ const nextConfig = {
   },
   async rewrites() {
     return [
+      // Serve uploaded files (thumbnails, videos) from course-service
+      { source: "/uploads/:path*", destination: "http://localhost:8082/uploads/:path*" },
       // Proxy /backend/{service}/api/* → http://localhost:{port}/api/*
       { source: "/backend/auth/:path*", destination: "http://localhost:8081/:path*" },
       { source: "/backend/course/:path*", destination: "http://localhost:8082/:path*" },

@@ -649,6 +649,27 @@ public class CourseService {
         }
     }
 
+    public CourseStatsResponse getCourseStats() {
+        long totalCourses = courseRepository.count();
+        long pendingApprovals = courseRepository.countByStatus(CourseStatus.SUBMITTED);
+
+        List<Category> categories = categoryRepository.findAll();
+        List<Course> allCourses = courseRepository.findAll();
+        Map<String, Long> categoryCount = new HashMap<>();
+        for (Course c : allCourses) {
+            if (c.getCategory() != null) {
+                String name = c.getCategory().getName();
+                categoryCount.merge(name, 1L, Long::sum);
+            }
+        }
+        List<CourseStatsResponse.CategoryCount> coursesByCategory = categories.stream()
+                .map(cat -> new CourseStatsResponse.CategoryCount(cat.getName(),
+                        categoryCount.getOrDefault(cat.getName(), 0L)))
+                .toList();
+
+        return new CourseStatsResponse(totalCourses, pendingApprovals, coursesByCategory);
+    }
+
     private Course findOwnedCourse(String instructorId, String courseId) {
         Course course = findCourse(courseId);
         if (!course.getInstructorId().equals(instructorId)) {

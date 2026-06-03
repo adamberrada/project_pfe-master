@@ -2,7 +2,7 @@
 
 import useSWR from "swr"
 import { Users, BookOpen, Clock, UserPlus, Activity, Zap, DollarSign } from "lucide-react"
-import { analyticsApi, type PlatformSummary } from "@/lib/api"
+import { adminUserApi, analyticsApi, courseApi, type PlatformSummary } from "@/lib/api"
 import { DashboardGate } from "@/components/dashboard-gate"
 import { PageHeader } from "@/components/page-header"
 import { AdminStatCard } from "@/components/admin/admin-stat-card"
@@ -26,7 +26,27 @@ const growthConfig = {
 const pieColors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
 
 export default function AdminDashboardPage() {
-  const { data, isLoading, error, mutate } = useSWR("admin-platform-summary", () => analyticsApi.platformSummary())
+  const { data, isLoading, error, mutate } = useSWR("admin-full-dashboard", async () => {
+    const [users, courses, analytics] = await Promise.all([
+      adminUserApi.stats(),
+      courseApi.getCourseStats(),
+      analyticsApi.platformSummary(),
+    ])
+    const summary: PlatformSummary = {
+      totalUsers: users.totalUsers,
+      totalCourses: courses.totalCourses,
+      totalRevenue: analytics.totalRevenue,
+      totalXp: analytics.totalXp,
+      pendingApprovals: courses.pendingApprovals,
+      activeLearners: analytics.activeLearners,
+      newUsersThisMonth: users.newUsersThisMonth,
+      usersByRole: users.usersByRole,
+      monthlyRevenue: analytics.monthlyRevenue,
+      userGrowth: users.userGrowth,
+      coursesByCategory: courses.coursesByCategory,
+    }
+    return summary
+  })
 
   return (
     <DashboardGate isLoading={isLoading} error={error} data={data} onRetry={() => mutate()}>
@@ -62,7 +82,7 @@ function AdminDashboardContent({ data }: { data: PlatformSummary }) {
               <UserPlus className="size-4 text-primary" />
               Croissance des utilisateurs
             </CardTitle>
-            <CardDescription>Nombre cumulé d&apos;utilisateurs par mois.</CardDescription>
+            <CardDescription>Nombre d&apos;inscriptions par mois.</CardDescription>
           </CardHeader>
           <CardContent>
             <ChartContainer config={growthConfig} className="h-72 w-full">

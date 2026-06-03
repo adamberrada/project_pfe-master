@@ -3,6 +3,7 @@ import type {
   Category,
   ContactMessage,
   Course,
+  CourseStatsResponse,
   FaqItem,
   LearnerDashboard,
   Notification,
@@ -15,6 +16,7 @@ import type {
   SubCategory,
   TeacherDashboard,
   User,
+  UserStatsResponse,
 } from "./types"
 
 export const mockUsers: Record<string, User> = {
@@ -318,4 +320,34 @@ export const mockLegalPages: Record<string, { type: string; content: string }> =
     content:
       "En utilisant EduPlatform, vous acceptez nos conditions générales d'utilisation. L'accès aux cours est soumis aux règles décrites dans le présent document.",
   },
+}
+
+export const mockUserStats: UserStatsResponse = {
+  totalUsers: 5420,
+  newUsersThisMonth: 480,
+  usersByRole: [
+    { role: "Apprenants", count: 4800 },
+    { role: "Enseignants", count: 600 },
+    { role: "Administrateurs", count: 20 },
+  ],
+  userGrowth: [
+    { month: "Avr", users: 3200 },
+    { month: "Mai", users: 3700 },
+    { month: "Juin", users: 4100 },
+    { month: "Juil", users: 4500 },
+    { month: "Août", users: 4940 },
+    { month: "Sep", users: 5420 },
+  ],
+}
+
+export const mockCourseStats: CourseStatsResponse = {
+  totalCourses: 156,
+  pendingApprovals: 8,
+  coursesByCategory: [
+    { category: "Développement", count: 64 },
+    { category: "Data Science", count: 28 },
+    { category: "DevOps", count: 22 },
+    { category: "IA & Machine Learning", count: 18 },
+    { category: "Soft Skills", count: 24 },
+  ],
 }

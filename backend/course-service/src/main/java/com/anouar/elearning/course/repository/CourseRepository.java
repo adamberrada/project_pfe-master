@@ -63,4 +63,6 @@ public interface CourseRepository extends JpaRepository<Course, String> {
 
     @Query("select count(f) from CourseFavorite f where f.course.id = :courseId")
     long countFavoritesByCourseId(@Param("courseId") String courseId);
+
+    long countByStatus(CourseStatus status);
 }

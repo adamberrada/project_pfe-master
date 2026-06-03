@@ -3,6 +3,7 @@ package com.anouar.elearning.auth.controller;
 import com.anouar.elearning.auth.dto.AdminCreateUserRequest;
 import com.anouar.elearning.auth.dto.AdminUpdateUserRequest;
 import com.anouar.elearning.auth.dto.UserResponse;
+import com.anouar.elearning.auth.dto.UserStatsResponse;
 import com.anouar.elearning.auth.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -49,5 +50,10 @@ public class AdminUserController {
     public ResponseEntity<Void> validateTeacher(@PathVariable String id) {
         userService.validateTeacher(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<UserStatsResponse> getUserStats() {
+        return ResponseEntity.ok(userService.getUserStats());
     }
 }

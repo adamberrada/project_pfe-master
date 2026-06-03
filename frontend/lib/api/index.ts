@@ -24,6 +24,7 @@ import type {
   ContactMessage,
   Course,
   CourseAnalytics,
+  CourseStatsResponse,
   CourseStudent,
   FaqItem,
   GlobalQuizResults,
@@ -43,6 +44,7 @@ import type {
   SubCategory,
   TeacherDashboard,
   User,
+  UserStatsResponse,
   LearnerOverview,
   DailyActivityPoint,
   QuizAttemptItem,
@@ -210,6 +212,8 @@ export const adminUserApi = {
     if (target) target.status = "ACTIVE"
     return request<void>("auth", `/api/admin/users/${id}/validate`, { method: "POST", mock: undefined })
   },
+  stats: () =>
+    request<UserStatsResponse>("auth", "/api/admin/users/stats", { mock: mock.mockUserStats }),
 }
 
 /* ============================ COURSE SERVICE (8082) ============================ */
@@ -575,6 +579,8 @@ export const courseApi = {
   deleteSubCategory: (id: string) => request<void>("course", `/api/admin/sub-categories/${id}`, { method: "DELETE", mock: undefined }),
   listAdminSubCategories: async () =>
     normalizeSubCategories(await request<SubCategory[]>("course", "/api/admin/sub-categories", { mock: mock.mockSubCategories })),
+  getCourseStats: () =>
+    request<CourseStatsResponse>("course", "/api/admin/courses/stats", { mock: mock.mockCourseStats }),
 }
 
 /* ============================ QUIZ SERVICE (8083) ============================ */

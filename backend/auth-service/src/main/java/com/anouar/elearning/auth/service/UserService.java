@@ -2,6 +2,7 @@ package com.anouar.elearning.auth.service;
 
 import com.anouar.elearning.auth.dto.*;
 import com.anouar.elearning.auth.entity.AccountStatus;
+import com.anouar.elearning.auth.entity.ERole;
 import com.anouar.elearning.auth.entity.User;
 import com.anouar.elearning.auth.exception.ResourceNotFoundException;
 import com.anouar.elearning.auth.exception.UserAlreadyExistsException;
@@ -13,9 +14,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Map;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -168,6 +171,33 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setStatus(AccountStatus.ACTIVE);
         userRepository.save(user);
+    }
+
+    public UserStatsResponse getUserStats() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime monthStart = now.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
+        long totalUsers = userRepository.count();
+        long newUsersThisMonth = userRepository.countByCreatedAtAfter(monthStart);
+
+        ERole[] roles = { ERole.ROLE_STUDENT, ERole.ROLE_INSTRUCTOR, ERole.ROLE_ADMIN };
+        String[] frontendRoles = { "Apprenants", "Enseignants", "Administrateurs" };
+        List<UserStatsResponse.RoleCount> usersByRole = new ArrayList<>();
+        for (int i = 0; i < roles.length; i++) {
+            usersByRole.add(new UserStatsResponse.RoleCount(frontendRoles[i], userRepository.countByRole(roles[i])));
+        }
+
+        List<UserStatsResponse.MonthlyGrowth> userGrowth = new ArrayList<>();
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("MMM", Locale.FRENCH);
+        for (int i = 5; i >= 0; i--) {
+            LocalDateTime monthEnd = now.minusMonths(i).withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withNano(0);
+            LocalDateTime nextMonth = monthEnd.plusMonths(1);
+            long count = userRepository.countByCreatedAtBetween(monthEnd, nextMonth);
+            userGrowth.add(new UserStatsResponse.MonthlyGrowth(
+                    monthEnd.format(fmt).substring(0, 1).toUpperCase() + monthEnd.format(fmt).substring(1),
+                    count));
+        }
+
+        return new UserStatsResponse(totalUsers, newUsersThisMonth, usersByRole, userGrowth);
     }
 
     private User findByEmail(String email) {

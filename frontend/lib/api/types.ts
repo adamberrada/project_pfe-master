@@ -256,6 +256,19 @@ export interface TeacherDashboard {
   recentEnrollments: { id: string; student: string; course: string; date: string }[]
 }
 
+export interface UserStatsResponse {
+  totalUsers: number
+  newUsersThisMonth: number
+  usersByRole: { role: string; count: number }[]
+  userGrowth: { month: string; users: number }[]
+}
+
+export interface CourseStatsResponse {
+  totalCourses: number
+  pendingApprovals: number
+  coursesByCategory: { category: string; count: number }[]
+}
+
 export interface PlatformSummary {
   totalUsers: number
   totalCourses: number

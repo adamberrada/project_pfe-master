@@ -37,6 +37,11 @@ public class AdminCourseController {
         ));
     }
 
+    @GetMapping("/courses/stats")
+    public ResponseEntity<ApiResponse<CourseStatsResponse>> getCourseStats() {
+        return ResponseEntity.ok(ApiResponse.success("Course stats retrieved successfully!", courseService.getCourseStats()));
+    }
+
     @GetMapping("/courses/{courseId}")
     public ResponseEntity<ApiResponse<CourseResponse>> getCourse(@PathVariable String courseId) {
         return ResponseEntity.ok(ApiResponse.success("Course retrieved successfully!", courseService.getAnyCourse(courseId, SecurityUtils.currentUserIdOrNull())));

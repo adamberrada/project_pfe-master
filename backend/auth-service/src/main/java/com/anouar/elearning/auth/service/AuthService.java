@@ -94,12 +94,8 @@ public class AuthService {
 
         User user = userRepository.findByEmail(userDetails.getUsername()).orElseThrow();
 
-        if (loginRequest.getRole() != null && !loginRequest.getRole().isBlank()) {
-            String expected = RoleMapper.toFrontendRole(user.getRole());
-            if (!expected.equalsIgnoreCase(loginRequest.getRole().trim())) {
-                throw new InvalidCredentialsException("Role mismatch for this account");
-            }
-        }
+        // Role check removed — email/password auth is sufficient.
+        // The frontend determines the role from the JWT payload.
 
         String token = jwtUtils.generateTokenForUser(user);
         UserResponse userResponse = UserMapper.toResponse(user, token);

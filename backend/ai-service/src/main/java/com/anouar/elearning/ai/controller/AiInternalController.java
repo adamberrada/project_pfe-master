@@ -4,6 +4,8 @@ import com.anouar.elearning.ai.dto.AnalyzeFailuresRequest;
 import com.anouar.elearning.ai.dto.ApiResponse;
 import com.anouar.elearning.ai.dto.ChatRequest;
 import com.anouar.elearning.ai.dto.ChatResponse;
+import com.anouar.elearning.ai.dto.ExplainRequest;
+import com.anouar.elearning.ai.dto.ExplainResponse;
 import com.anouar.elearning.ai.dto.FailureAnalysisReport;
 import com.anouar.elearning.ai.dto.GenerateQuizRequest;
 import com.anouar.elearning.ai.dto.GenerateRemediationRequest;
@@ -61,7 +63,24 @@ public class AiInternalController {
     @PostMapping("/chat")
     @PreAuthorize("hasAnyRole('LEARNER', 'TEACHER', 'ADMIN', 'SERVICE')")
     public ResponseEntity<ApiResponse<ChatResponse>> chat(@Valid @RequestBody ChatRequest request) {
-        String reply = aiIntegrationService.chat(request.messages());
+        String reply = aiIntegrationService.chat(
+                request.message(),
+                request.courseId(),
+                request.lessonId(),
+                request.history()
+        );
         return ResponseEntity.ok(ApiResponse.success("Reponse generee.", new ChatResponse(reply)));
+    }
+
+    @PostMapping("/explain")
+    @PreAuthorize("hasAnyRole('LEARNER', 'TEACHER', 'ADMIN', 'SERVICE')")
+    public ResponseEntity<ApiResponse<ExplainResponse>> explain(@Valid @RequestBody ExplainRequest request) {
+        String explanation = aiIntegrationService.explainAnswer(
+                request.question(),
+                request.correctAnswer(),
+                request.userAnswer(),
+                request.options()
+        );
+        return ResponseEntity.ok(ApiResponse.success("Explication generee.", new ExplainResponse(explanation)));
     }
 }

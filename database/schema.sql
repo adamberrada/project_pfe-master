@@ -356,7 +356,7 @@ CREATE TABLE platform_configurations (
     support_email VARCHAR(255),
     maintenance_mode TINYINT(1) DEFAULT 0,
     allow_registration TINYINT(1) DEFAULT 1,
-    max_upload_size_mb INT DEFAULT 10,
+    max_upload_size_in_mb INT DEFAULT 10,
     updated_at DATETIME
 ) ENGINE=InnoDB;
 

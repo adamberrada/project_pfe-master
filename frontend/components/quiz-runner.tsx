@@ -14,7 +14,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
-import { quizApi, type Quiz, type QuizResult } from "@/lib/api"
+import { aiApi, quizApi, type Quiz, type QuizResult } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -31,6 +31,8 @@ export function QuizRunner({ quiz, open, onOpenChange, onPassed }: { quiz: Quiz;
   const [result, setResult] = useState<QuizResult | null>(null)
   const [remediation, setRemediation] = useState<string[] | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [explanations, setExplanations] = useState<Record<string, string>>({})
+  const [explainingQuestions, setExplainingQuestions] = useState<Set<string>>(new Set())
 
   const questions = quiz.questions
   const total = questions.length
@@ -58,11 +60,30 @@ export function QuizRunner({ quiz, open, onOpenChange, onPassed }: { quiz: Quiz;
     }
   }
 
+  async function handleExplain(questionId: string, questionText: string, correctAnswer: string, userAnswer: string, options: string[]) {
+    if (explanations[questionId]) return
+    setExplainingQuestions((prev) => new Set(prev).add(questionId))
+    try {
+      const res = await aiApi.explain({ question: questionText, correctAnswer, userAnswer, options })
+      setExplanations((prev) => ({ ...prev, [questionId]: res.explanation }))
+    } catch {
+      setExplanations((prev) => ({ ...prev, [questionId]: "Échec du chargement de l'explication." }))
+    } finally {
+      setExplainingQuestions((prev) => {
+        const next = new Set(prev)
+        next.delete(questionId)
+        return next
+      })
+    }
+  }
+
   function reset() {
     setAnswers({})
     setCurrentQuestion(0)
     setResult(null)
     setRemediation(null)
+    setExplanations({})
+    setExplainingQuestions(new Set())
   }
 
   function selectAnswer(questionId: string, optionId: string) {
@@ -230,6 +251,43 @@ export function QuizRunner({ quiz, open, onOpenChange, onPassed }: { quiz: Quiz;
                             )
                           })}
                         </div>
+                        {!isUnanswered && (
+                          <div className="mt-3">
+                            {explanations[q.id] ? (
+                              <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3 text-sm text-blue-800">
+                                <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-blue-600">
+                                  <Lightbulb className="size-3.5" /> Explication IA
+                                </p>
+                                <p className="leading-relaxed whitespace-pre-line">{explanations[q.id]}</p>
+                              </div>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  const correctOption = q.options.find((o) => o.correct === true)
+                                    ?? (typeof q.correctIndex === "number" ? q.options[q.correctIndex] : undefined)
+                                  handleExplain(
+                                    q.id,
+                                    q.text,
+                                    correctOption?.text ?? "",
+                                    ans?.selectedOptionText ?? "",
+                                    q.options.map((o) => o.text),
+                                  )
+                                }}
+                                disabled={explainingQuestions.has(q.id)}
+                                className="gap-1.5 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                              >
+                                {explainingQuestions.has(q.id) ? (
+                                  <Spinner className="size-3.5" />
+                                ) : (
+                                  <Sparkles className="size-3.5" />
+                                )}
+                                {correct ? "Expliquer la réponse" : "Expliquer l'erreur"}
+                              </Button>
+                            )}
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   )

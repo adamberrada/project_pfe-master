@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation"
 import Image from "next/image"
 import useSWR from "swr"
 import { toast } from "sonner"
-import { BookOpen, Check, ChevronLeft, ChevronRight, Clock, Eye, ImagePlus, Pencil, Plus, Search, Star, Trash2, Users, X } from "lucide-react"
+import { BookOpen, Check, Clock, Eye, ImagePlus, Pencil, Plus, Search, Star, Trash2, Users, X } from "lucide-react"
 import { courseApi, type Course, type CourseStatus } from "@/lib/api"
 import { PageHeader } from "@/components/page-header"
+import { Pagination } from "@/components/pagination"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -97,14 +98,13 @@ const emptyForm: CourseForm = {
 
 export default function AdminCoursesPage() {
   const router = useRouter()
-  const { data, isLoading, mutate } = useSWR("admin-courses", () => courseApi.listAdminCourses())
+  const [page, setPage] = useState(0)
+  const { data, isLoading, mutate } = useSWR(["admin-courses", page], () => courseApi.listAdminCourses(page))
   const { data: categories } = useSWR("admin-categories", () => courseApi.listAdminCategories())
   const { data: subCategories } = useSWR("admin-subcategories", () => courseApi.listAdminSubCategories())
 
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<StatusFilter>("ALL")
-  const [page, setPage] = useState(1)
-  const perPage = 10
 
   // Dialog states
   const [showCreate, setShowCreate] = useState(false)
@@ -114,20 +114,17 @@ export default function AdminCoursesPage() {
   const [saving, setSaving] = useState(false)
   const thumbInputRef = useRef<HTMLInputElement>(null)
 
+  const courses = data?.content ?? []
+  const totalPages = data?.totalPages ?? 1
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return (data ?? []).filter((c) => {
+    return courses.filter((c) => {
       const matchesStatus = filter === "ALL" || c.status === filter
       const matchesQuery = !q || c.title.toLowerCase().includes(q) || c.teacher.toLowerCase().includes(q)
       return matchesStatus && matchesQuery
     })
-  }, [data, filter, search])
-
-  // Reset page when filters change
-  useMemo(() => setPage(1), [filter, search])
-
-  const totalPages = Math.ceil(filtered.length / perPage)
-  const paginated = filtered.slice((page - 1) * perPage, page * perPage)
+  }, [courses, filter, search])
 
   // Filter subcategories by selected category
   const filteredSubCategories = useMemo(() => {
@@ -157,13 +154,25 @@ export default function AdminCoursesPage() {
     setEditCourse(course)
   }
 
-  function onThumbChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onThumbChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
     if (!file.type.startsWith("image/")) {
       toast.error("Veuillez choisir un fichier image")
       return
     }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("L'image ne doit pas depasser 2 Mo")
+      return
+    }
+    try {
+      const url = await courseApi.uploadThumbnail(file, "admin")
+      setForm((f) => ({ ...f, thumbnailUrl: url }))
+      toast.success("Image telechargee")
+    } catch {
+      toast.error("Erreur lors du telechargement de l'image")
+    }
+  }
     if (file.size > 2 * 1024 * 1024) {
       toast.error("L'image ne doit pas dépasser 2 Mo")
       return
@@ -256,7 +265,7 @@ export default function AdminCoursesPage() {
         </div>
       ) : (
         <>
-          {paginated.length === 0 ? (
+          {filtered.length === 0 ? (
             <Card className="flex h-64 items-center justify-center border-2 border-dashed">
               <div className="flex flex-col items-center gap-2 text-muted-foreground">
                 <BookOpen className="size-10" />
@@ -265,7 +274,7 @@ export default function AdminCoursesPage() {
             </Card>
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-              {paginated.map((course) => (
+              {filtered.map((course) => (
                 <div
                   key={course.id}
                   className="group relative flex flex-col overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm transition-all hover:shadow-lg hover:-translate-y-0.5"
@@ -411,24 +420,7 @@ export default function AdminCoursesPage() {
 
           {/* Pagination */}
           {filtered.length > 0 && (
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                {(page - 1) * perPage + 1}-{Math.min(page * perPage, filtered.length)} sur {filtered.length}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
-                  <ChevronLeft className="size-4" />
-                  Precedent
-                </Button>
-                <span className="text-sm text-muted-foreground">
-                  Page {page} / {totalPages}
-                </span>
-                <Button size="sm" variant="outline" disabled={page === totalPages} onClick={() => setPage((p) => p + 1)}>
-                  Suivant
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            </div>
+            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
           )}
         </>
       )}

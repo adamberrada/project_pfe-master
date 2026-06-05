@@ -25,6 +25,9 @@ public class LessonProgress {
     @Column(name = "learner_id", nullable = false)
     private String learnerId;
 
+    @Column(name = "course_id", nullable = false)
+    private String courseId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "lesson_id", nullable = false)
     private Lesson lesson;

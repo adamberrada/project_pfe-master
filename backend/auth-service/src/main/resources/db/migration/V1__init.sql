@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS users (
+    id VARCHAR(36) NOT NULL PRIMARY KEY,
+    firstname VARCHAR(120) NOT NULL,
+    lastname VARCHAR(120) NOT NULL,
+    email VARCHAR(180) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    role ENUM('ROLE_STUDENT','ROLE_INSTRUCTOR','ROLE_ADMIN') DEFAULT 'ROLE_STUDENT',
+    status ENUM('ACTIVE','PENDING','SUSPENDED') DEFAULT 'ACTIVE',
+    avatar_url VARCHAR(500),
+    bio TEXT,
+    phone VARCHAR(20),
+    email_verified TINYINT(1) DEFAULT 0,
+    phone_verified TINYINT(1) DEFAULT 0,
+    language VARCHAR(10) DEFAULT 'fr',
+    socials_github VARCHAR(255),
+    socials_linkedin VARCHAR(255),
+    socials_twitter VARCHAR(255),
+    socials_website VARCHAR(255),
+    created_at DATETIME,
+    updated_at DATETIME
+) ENGINE=InnoDB;

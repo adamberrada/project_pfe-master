@@ -12,7 +12,10 @@ import com.anouar.elearning.auth.repository.UserRepository;
 import com.anouar.elearning.auth.security.JwtUtils;
 import com.anouar.elearning.auth.util.RoleMapper;
 import com.anouar.elearning.auth.util.UserMapper;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -23,9 +26,9 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
-import java.util.stream.Collectors;
-
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -34,9 +37,14 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
+    private final RefreshTokenService refreshTokenService;
+    private final RestTemplate restTemplate;
+
+    @Value("${elearning.notification-service.url}")
+    private String notificationServiceUrl;
 
     @Transactional
-    public UserResponse registerUser(RegisterRequest registerRequest) {
+    public AuthResponse registerUser(RegisterRequest registerRequest) {
         String email = registerRequest.getEmail().trim().toLowerCase();
         registerRequest.setEmail(email);
 
@@ -72,8 +80,29 @@ public class AuthService {
 
         userRepository.save(user);
 
+        try {
+            restTemplate.postForEntity(
+                notificationServiceUrl + "/api/notifications/email/welcome",
+                Map.of("email", user.getEmail(), "name", user.getFirstname() + " " + user.getLastname()),
+                Void.class
+            );
+        } catch (Exception e) {
+            log.warn("Failed to send welcome email to {}: {}", user.getEmail(), e.getMessage());
+        }
+
+        UserDetails userDetails = org.springframework.security.core.userdetails.User.builder()
+                .username(user.getEmail())
+                .password(user.getPassword())
+                .roles(RoleMapper.toSpringAuthority(user.getRole()).replace("ROLE_", ""))
+                .build();
+
+        ResponseCookie jwtCookie = jwtUtils.generateJwtCookie(userDetails);
         String token = jwtUtils.generateTokenForUser(user);
-        return UserMapper.toResponse(user, token);
+        UserResponse userResponse = UserMapper.toResponse(user, token);
+
+        String refreshToken = refreshTokenService.create(user.getId()).getToken();
+
+        return new AuthResponse(userResponse, jwtCookie, refreshToken);
     }
 
     private String normalizeNamePart(String value) {
@@ -94,13 +123,12 @@ public class AuthService {
 
         User user = userRepository.findByEmail(userDetails.getUsername()).orElseThrow();
 
-        // Role check removed — email/password auth is sufficient.
-        // The frontend determines the role from the JWT payload.
-
         String token = jwtUtils.generateTokenForUser(user);
         UserResponse userResponse = UserMapper.toResponse(user, token);
 
-        return new AuthResponse(userResponse, jwtCookie);
+        String refreshToken = refreshTokenService.create(user.getId()).getToken();
+
+        return new AuthResponse(userResponse, jwtCookie, refreshToken);
     }
 
     public UserResponse getCurrentUser(String email) {
@@ -108,5 +136,10 @@ public class AuthService {
         return UserMapper.toResponse(user);
     }
 
-    public record AuthResponse(UserResponse userResponse, ResponseCookie jwtCookie) {}
+    public record AuthResponse(UserResponse userResponse, ResponseCookie jwtCookie, String refreshToken) {
+
+        public AuthResponse(UserResponse userResponse, ResponseCookie jwtCookie) {
+            this(userResponse, jwtCookie, null);
+        }
+    }
 }

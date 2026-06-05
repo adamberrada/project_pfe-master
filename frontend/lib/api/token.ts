@@ -1,32 +1,18 @@
-// JWT token store for consuming the Spring Boot backend.
-// The token returned by the auth service on login/register is persisted here
-// and attached as an "Authorization: Bearer <token>" header on every request.
+// JWT is stored in an HttpOnly cookie set by the backend and sent automatically
+// with every request via credentials: "include". This file only manages a UI flag
+// so the app knows whether a session exists before the /api/auth/me call completes.
 
-const TOKEN_KEY = "edu_token"
-
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null
-  return window.localStorage.getItem(TOKEN_KEY)
-}
-
-export function setToken(token: string | null | undefined) {
+export function clearAuthFlag() {
   if (typeof window === "undefined") return
-  if (token) window.localStorage.setItem(TOKEN_KEY, token)
-  else window.localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem("isLoggedIn")
 }
 
-export function clearToken() {
+export function setAuthFlag() {
   if (typeof window === "undefined") return
-  window.localStorage.removeItem(TOKEN_KEY)
+  localStorage.setItem("isLoggedIn", "true")
 }
 
-/**
- * Extracts a JWT from a backend auth response, accepting the common field
- * names used by Spring Security setups (token / accessToken / jwt / access_token).
- */
-export function extractToken(payload: unknown): string | undefined {
-  if (!payload || typeof payload !== "object") return undefined
-  const p = payload as Record<string, unknown>
-  const candidate = p.token ?? p.accessToken ?? p.jwt ?? p.access_token
-  return typeof candidate === "string" ? candidate : undefined
+export function isLoggedIn() {
+  if (typeof window === "undefined") return false
+  return localStorage.getItem("isLoggedIn") === "true"
 }

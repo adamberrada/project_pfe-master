@@ -7,14 +7,17 @@ import com.anouar.elearning.ai.dto.OptionAiResponse;
 import com.anouar.elearning.ai.dto.QuestionAiResponse;
 import com.anouar.elearning.ai.dto.QuizAiTemplate;
 import com.anouar.elearning.ai.exception.AIProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 @Service
@@ -36,11 +39,14 @@ public class AiIntegrationService {
             """;
 
     private final ChatClient chatClient;
+    private final RestClient restClient;
     private final boolean apiKeyAvailable;
 
     public AiIntegrationService(ChatClient.Builder chatClientBuilder,
-                                @Value("${spring.ai.openai.api-key:}") String apiKey) {
+                                @Value("${spring.ai.openai.api-key:}") String apiKey,
+                                @Value("${course-service.url:http://localhost:8082}") String courseServiceUrl) {
         this.chatClient = chatClientBuilder.build();
+        this.restClient = RestClient.builder().baseUrl(courseServiceUrl).build();
         this.apiKeyAvailable = apiKey != null && !apiKey.isBlank()
                 && !apiKey.equals("dummy") && !apiKey.startsWith("${");
         if (!this.apiKeyAvailable) {
@@ -150,24 +156,126 @@ public class AiIntegrationService {
         }
     }
 
-    public String chat(List<ChatRequest.ChatMessage> messages) {
+    public String chat(String message, String courseId, String lessonId, List<Map<String, String>> history) {
         if (!apiKeyAvailable) {
             return "Le service IA n'est pas configure. Contactez l'administrateur pour activer la cle API.";
         }
         try {
-            var request = chatClient.prompt()
-                    .system(CHAT_SYSTEM_PROMPT);
+            StringBuilder contextBuilder = new StringBuilder();
 
-            for (ChatRequest.ChatMessage msg : messages) {
-                if ("user".equals(msg.role())) {
-                    request.user(msg.content());
+            String courseContext = fetchCourseContext(courseId, lessonId);
+            if (courseContext != null) {
+                contextBuilder.append(courseContext).append("\n");
+            }
+
+            String contextPrompt = CHAT_SYSTEM_PROMPT;
+            if (!contextBuilder.isEmpty()) {
+                contextPrompt = contextPrompt + "\n\nContexte actuel:\n" + contextBuilder.toString().trim();
+            }
+
+            var request = chatClient.prompt()
+                    .system(contextPrompt);
+
+            if (history != null) {
+                for (Map<String, String> msg : history) {
+                    String role = msg.getOrDefault("role", "");
+                    String content = msg.getOrDefault("content", "");
+                    if ("user".equals(role)) {
+                        request.user(content);
+                    }
                 }
+            }
+
+            if (message != null && !message.isBlank()) {
+                request.user(message);
             }
 
             return request.call().content();
         } catch (Exception ex) {
             throw new AIProcessingException("Le traitement IA a echoue.", ex);
         }
+    }
+
+    private String fetchCourseContext(String courseId, String lessonId) {
+        if (courseId == null || courseId.isBlank()) return null;
+        try {
+            JsonNode response = restClient.get()
+                    .uri("/api/public/courses/{courseId}", courseId)
+                    .retrieve()
+                    .body(JsonNode.class);
+            if (response != null && response.has("data")) {
+                JsonNode data = response.get("data");
+                String title = data.has("title") ? data.get("title").asText() : "";
+                String description = data.has("description") ? data.get("description").asText() : "";
+                StringBuilder context = new StringBuilder();
+                if (!title.isBlank()) {
+                    context.append("You are helping a student with the course '").append(title).append("'. ");
+                    if (!description.isBlank()) {
+                        context.append(description).append(" ");
+                    }
+                }
+                if (lessonId != null && !lessonId.isBlank() && data.has("chapters")) {
+                    for (JsonNode chapter : data.get("chapters")) {
+                        if (chapter.has("lessons")) {
+                            for (JsonNode lesson : chapter.get("lessons")) {
+                                if (lesson.has("id") && lessonId.equals(lesson.get("id").asText())) {
+                                    String lessonTitle = lesson.has("title") ? lesson.get("title").asText() : "";
+                                    String lessonContent = lesson.has("textContent") ? lesson.get("textContent").asText() : "";
+                                    if (!lessonTitle.isBlank()) {
+                                        context.append("The lesson is '").append(lessonTitle).append("'. ");
+                                        if (!lessonContent.isBlank()) {
+                                            context.append("Lesson content: ")
+                                                    .append(lessonContent.substring(0, Math.min(lessonContent.length(), 500)))
+                                                    .append(" ");
+                                        }
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                String result = context.toString().trim();
+                return result.isEmpty() ? null : result;
+            }
+        } catch (Exception e) {
+            System.err.println("WARN: Could not fetch course context for " + courseId + ": " + e.getMessage());
+        }
+        return null;
+    }
+
+    public String chat(List<ChatRequest.ChatMessage> messages) {
+        return chat(null, null, null, messages.stream()
+                .map(m -> Map.of("role", m.role(), "content", m.content()))
+                .toList());
+    }
+
+    public String explainAnswer(String question, String correctAnswer, String userAnswer, List<String> options) {
+        if (!apiKeyAvailable) {
+            return "Le service IA n'est pas configuré. Contactez l'administrateur pour activer la clé API.";
+        }
+        String prompt = """
+                You are a helpful tutor. A student answered a quiz question.
+
+                Question: %s
+                Options: %s
+                Student's answer: %s
+                Correct answer: %s
+
+                Explain why the correct answer is right and why the student's answer was %s.
+                Keep the explanation clear and educational (2-3 paragraphs).
+                """.formatted(
+                        question,
+                        String.join(", ", options),
+                        userAnswer,
+                        correctAnswer,
+                        userAnswer.equals(correctAnswer) ? "correct" : "incorrect"
+                );
+        return chatClient.prompt()
+                .system("You are a helpful educational tutor. Always respond in the same language as the question.")
+                .user(prompt)
+                .call()
+                .content();
     }
 
     private QuizAiTemplate adjustQuestionCount(QuizAiTemplate quiz, int expectedCount) {

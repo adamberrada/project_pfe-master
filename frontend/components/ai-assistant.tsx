@@ -15,7 +15,12 @@ interface Message {
   timestamp: number
 }
 
-export function AIAssistant() {
+interface AiAssistantProps {
+  courseId?: string
+  lessonId?: string
+}
+
+export function AIAssistant({ courseId, lessonId }: AiAssistantProps = {}) {
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
@@ -116,7 +121,7 @@ export function AIAssistant() {
     setLoading(true)
 
     try {
-      const apiMessages = newMessages
+      const apiHistory = newMessages
         .filter((m) => m.id !== "welcome")
         .map((m) => ({ role: m.role, content: m.content }))
 
@@ -127,7 +132,12 @@ export function AIAssistant() {
       const res = await fetch(AI_URL, {
         method: "POST",
         headers,
-        body: JSON.stringify({ messages: apiMessages }),
+        body: JSON.stringify({
+          message: text,
+          courseId: courseId || undefined,
+          lessonId: lessonId || undefined,
+          history: apiHistory,
+        }),
       })
 
       if (!res.ok) {

@@ -1,17 +1,20 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   BookOpen,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Circle,
+  Download,
   FileText,
   GraduationCap,
   ListChecks,
   Play,
+  Sparkles,
   Video,
+  Zap,
 } from "lucide-react"
 import { toast } from "sonner"
 import type { Course, Lesson, Quiz } from "@/lib/api"
@@ -27,8 +30,20 @@ function LessonContent({ lesson }: { lesson: Lesson | null }) {
 
   if (lesson.type === "VIDEO") {
     return lesson.url ? (
-      <div className="relative overflow-hidden rounded-xl bg-black shadow-2xl">
-        <video src={lesson.url} controls className="aspect-video w-full" />
+      <div className="flex flex-col gap-4">
+        <div className="relative overflow-hidden rounded-xl bg-black shadow-2xl">
+          <video src={lesson.url} controls className="aspect-video w-full" />
+        </div>
+        <a
+          href={lesson.url}
+          download
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2 self-start rounded-lg border px-4 py-2 text-sm hover:bg-secondary transition-colors"
+        >
+          <Download className="size-4" />
+          Télécharger la vidéo
+        </a>
       </div>
     ) : (
       <div className="flex h-56 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500/5 to-purple-500/5 border-2 border-dashed border-blue-200 dark:border-blue-800">
@@ -42,8 +57,24 @@ function LessonContent({ lesson }: { lesson: Lesson | null }) {
 
   if (lesson.type === "PDF") {
     return lesson.url ? (
-      <div className="overflow-hidden rounded-xl border border-border shadow-lg">
-        <iframe src={lesson.url} title={lesson.title} className="h-[75vh] w-full" />
+      <div className="flex flex-col gap-4">
+        <div className="overflow-hidden rounded-xl border border-border shadow-lg">
+          <iframe
+            src={lesson.url.includes("http") ? `https://docs.google.com/viewer?url=${encodeURIComponent(lesson.url)}&embedded=true` : lesson.url}
+            title={lesson.title}
+            className="h-[75vh] w-full"
+          />
+        </div>
+        <a
+          href={lesson.url}
+          download
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2 self-start rounded-lg border px-4 py-2 text-sm hover:bg-secondary transition-colors"
+        >
+          <Download className="size-4" />
+          Télécharger le PDF
+        </a>
       </div>
     ) : (
       <div className="flex h-56 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500/5 to-orange-500/5 border-2 border-dashed border-amber-200 dark:border-amber-800">
@@ -56,9 +87,9 @@ function LessonContent({ lesson }: { lesson: Lesson | null }) {
   }
 
   return lesson.content ? (
-    <div className="prose prose-sm dark:prose-invert max-w-none rounded-xl border border-border bg-card p-8 shadow-sm">
-      {lesson.content}
-    </div>
+    <div className="prose prose-sm dark:prose-invert max-w-none rounded-xl border border-border bg-card p-8 shadow-sm"
+      dangerouslySetInnerHTML={{ __html: lesson.content }}
+    />
   ) : (
     <div className="flex h-56 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500/5 to-teal-500/5 border-2 border-dashed border-emerald-200 dark:border-emerald-800">
       <div className="flex flex-col items-center gap-3 text-emerald-400">
@@ -81,6 +112,11 @@ export function CoursePlayer({
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(allLessons[0] ?? null)
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null)
   const [completed, setCompleted] = useState<Set<string>>(new Set(allLessons.filter((l) => l.completed).map((l) => l.id)))
+
+  useEffect(() => {
+    const ids = new Set(allLessons.filter((l) => l.completed).map((l) => l.id))
+    setCompleted(ids)
+  }, [course.id])
   const [passedQuizzes, setPassedQuizzes] = useState<Set<string>>(new Set())
 
   const currentIndex = activeLesson ? allLessons.findIndex((l) => l.id === activeLesson.id) : -1
@@ -156,6 +192,43 @@ export function CoursePlayer({
             </div>
 
             <div className="divide-y divide-border">
+              {/* Certificate section when all done */}
+              {total > 0 && done === total && (
+                <div className="relative flex flex-col items-center gap-3 overflow-hidden px-5 py-6 text-center">
+                  {/* Confetti particles */}
+                  <Confetti />
+                  {/* Celebration icon */}
+                  <div className="flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 shadow-lg">
+                    <Sparkles className="size-7 text-white" />
+                  </div>
+                  <div>
+                    <p className="text-base font-bold text-foreground">Cours terminé ! 🎉</p>
+                    <p className="text-xs text-muted-foreground">Toutes les leçons sont complétées.</p>
+                  </div>
+                  {/* XP reward */}
+                  <div className="flex items-center gap-1.5 rounded-full bg-chart-3/10 px-4 py-1.5 text-sm font-semibold text-chart-3">
+                    <Zap className="size-4" />
+                    +{total * 10} XP
+                  </div>
+                  <Button
+                    size="sm"
+                    className="w-full bg-gradient-to-r from-chart-3 to-emerald-500 text-white shadow-md hover:from-chart-3/90 hover:to-emerald-500/90"
+                    onClick={async () => {
+                      const { courseApi } = await import("@/lib/api")
+                      try {
+                        await courseApi.downloadCertificate(course.id)
+                        toast.success("Certificat téléchargé")
+                      } catch {
+                        toast.error("Certificat non disponible")
+                      }
+                    }}
+                  >
+                    <GraduationCap className="mr-1.5 size-4" />
+                    Télécharger le certificat
+                  </Button>
+                </div>
+              )}
+
               {chapters.length === 0 ? (
                 <p className="p-6 text-center text-sm text-muted-foreground">Programme à venir.</p>
               ) : (
@@ -325,5 +398,42 @@ export function CoursePlayer({
         />
       )}
     </>
+  )
+}
+
+/** Confetti celebration animation */
+function Confetti() {
+  const colors = ["#22c55e", "#eab308", "#f97316", "#ef4444", "#3b82f6", "#a855f7"]
+  const particles = Array.from({ length: 20 }, (_, i) => ({
+    id: i,
+    color: colors[i % colors.length],
+    left: Math.random() * 100,
+    delay: Math.random() * 0.5,
+    duration: 1 + Math.random() * 1.5,
+    size: 4 + Math.random() * 8,
+  }))
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      <style>{`
+        @keyframes confetti-fall {
+          0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+          100% { transform: translateY(200px) rotate(720deg); opacity: 0; }
+        }
+      `}</style>
+      {particles.map((p) => (
+        <div
+          key={p.id}
+          className="absolute rounded-sm"
+          style={{
+            left: `${p.left}%`,
+            top: "-10px",
+            width: p.size,
+            height: p.size,
+            backgroundColor: p.color,
+            animation: `confetti-fall ${p.duration}s ease-out ${p.delay}s forwards`,
+          }}
+        />
+      ))}
+    </div>
   )
 }

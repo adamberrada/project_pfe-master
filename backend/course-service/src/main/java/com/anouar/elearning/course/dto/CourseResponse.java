@@ -34,6 +34,8 @@ public class CourseResponse {
     private Integer ratingCount;
     private List<ReviewResponse> reviews;
     private Boolean favorite;
+    private Boolean enrolled;
+    private Integer studentsCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

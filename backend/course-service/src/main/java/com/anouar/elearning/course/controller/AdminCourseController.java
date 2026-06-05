@@ -8,6 +8,10 @@ import com.anouar.elearning.course.service.CourseService;
 import com.anouar.elearning.course.service.FileStorageService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,13 +33,14 @@ public class AdminCourseController {
     private final CourseEnrollmentRepository courseEnrollmentRepository;
 
     @GetMapping("/courses")
-    public ResponseEntity<ApiResponse<List<CourseResponse>>> listCourses(
+    public ResponseEntity<ApiResponse<Page<CourseResponse>>> listCourses(
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String tag
+            @RequestParam(required = false) String tag,
+            @PageableDefault(size = 12, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(ApiResponse.success(
                 "Courses retrieved successfully!",
-                courseService.getAllCoursesForAdmin(keyword, tag)
+                courseService.getAllCoursesForAdmin(keyword, tag, pageable)
         ));
     }
 
@@ -252,6 +257,16 @@ public class AdminCourseController {
         try {
             String url = fileStorageService.storeFile(file, "videos");
             return ResponseEntity.ok(ApiResponse.success("Video uploaded!", Map.of("url", url)));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Upload failed: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/upload/pdf")
+    public ResponseEntity<ApiResponse<Map<String, String>>> uploadPdf(@RequestParam("file") MultipartFile file) {
+        try {
+            String url = fileStorageService.storeFile(file, "pdfs");
+            return ResponseEntity.ok(ApiResponse.success("PDF uploaded!", Map.of("url", url)));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Upload failed: " + e.getMessage()));
         }

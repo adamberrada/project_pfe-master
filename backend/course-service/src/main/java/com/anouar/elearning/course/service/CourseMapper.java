@@ -2,6 +2,7 @@ package com.anouar.elearning.course.service;
 
 import com.anouar.elearning.course.dto.*;
 import com.anouar.elearning.course.entity.*;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
@@ -98,6 +99,10 @@ public class CourseMapper {
 
     public List<CourseResponse> toCourseResponses(List<Course> courses) {
         return courses.stream().map(this::toCourseResponse).toList();
+    }
+
+    public Page<CourseResponse> toCourseResponsePage(Page<Course> coursePage) {
+        return coursePage.map(this::toCourseResponse);
     }
 
     public List<ChapterResponse> toChapterResponses(List<Chapter> chapters) {

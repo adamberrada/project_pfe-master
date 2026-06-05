@@ -12,4 +12,6 @@ public interface CourseReviewRepository extends JpaRepository<CourseReview, Stri
     Optional<CourseReview> findByLearnerIdAndCourseId(String learnerId, String courseId);
 
     List<CourseReview> findByCourseId(String courseId);
+
+    List<CourseReview> findByCourseIdOrderByCreatedAtDesc(String courseId);
 }

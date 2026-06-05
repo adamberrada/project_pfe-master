@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import useSWR, { mutate } from "swr"
 import { useAuth } from "@/components/auth-provider"
@@ -25,6 +25,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { QuizRunner } from "@/components/quiz-runner"
 import { ReviewList } from "@/components/course-display"
+import { StarRating } from "@/components/star-rating"
 import { CoursePlayer } from "@/components/course-player"
 
 const levelLabels = { BEGINNER: "Débutant", INTERMEDIATE: "Intermédiaire", ADVANCED: "Avancé" }
@@ -42,6 +43,14 @@ export default function LearnerCourseDetailPage() {
   const [rating, setRating] = useState(5)
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState(false)
+  const myReview = course?.reviews?.find((r) => r.learnerId === user?.id)
+
+  useEffect(() => {
+    if (myReview) {
+      setRating(myReview.rating)
+      setComment(myReview.comment)
+    }
+  }, [myReview?.id])
 
   if (error) {
     return (
@@ -75,8 +84,8 @@ export default function LearnerCourseDetailPage() {
         toast.success("Inscription réussie")
       }
       refresh()
-      mutate(["learner-courses", user?.id], courseApi.listEnrolledCourses())
-      mutate("public-courses", courseApi.listPublicCourses())
+      mutate((key) => Array.isArray(key) && key[0] === "learner-courses" && key[1] === user?.id)
+      mutate((key) => Array.isArray(key) && key[0] === "public-courses")
       mutate("learner-dashboard", analyticsApi.learnerDashboard())
     } catch {
       toast.error("Action impossible")
@@ -99,12 +108,33 @@ export default function LearnerCourseDetailPage() {
     e.preventDefault()
     setBusy(true)
     try {
-      await courseApi.review(course.id, { rating, comment })
-      toast.success("Avis publié")
+      if (myReview) {
+        await courseApi.updateReview(course.id, myReview.id, { rating, comment })
+        toast.success("Avis mis à jour")
+      } else {
+        await courseApi.review(course.id, { rating, comment })
+        toast.success("Avis publié")
+      }
       setComment("")
       refresh()
     } catch {
       toast.error("Impossible de publier l'avis")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDeleteReview() {
+    if (!myReview) return
+    setBusy(true)
+    try {
+      await courseApi.deleteReview(course.id, myReview.id)
+      toast.success("Avis supprimé")
+      setRating(5)
+      setComment("")
+      refresh()
+    } catch {
+      toast.error("Impossible de supprimer l'avis")
     } finally {
       setBusy(false)
     }
@@ -286,17 +316,18 @@ export default function LearnerCourseDetailPage() {
                       </div>
                     ) : (
                       <form onSubmit={submitReview} className="flex flex-col gap-4">
-                        <div className="flex items-center gap-1">
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <button key={i} type="button" onClick={() => setRating(i + 1)} aria-label={`Note ${i + 1}`}>
-                              <Star className={i < rating ? "size-7 fill-chart-4 text-chart-4" : "size-7 text-muted-foreground/30"} />
-                            </button>
-                          ))}
-                        </div>
+                        <StarRating rating={rating} onRate={setRating} />
                         <Textarea placeholder="Partagez votre expérience..." value={comment} onChange={(e) => setComment(e.target.value)} required />
-                        <Button type="submit" disabled={busy}>
-                          Publier
-                        </Button>
+                        <div className="flex gap-2">
+                          <Button type="submit" disabled={busy} className="flex-1">
+                            {myReview ? "Mettre à jour" : "Publier"}
+                          </Button>
+                          {myReview && (
+                            <Button type="button" variant="outline" disabled={busy} onClick={handleDeleteReview}>
+                              Supprimer
+                            </Button>
+                          )}
+                        </div>
                       </form>
                     )}
                   </CardContent>

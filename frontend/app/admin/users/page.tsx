@@ -6,8 +6,6 @@ import { toast } from "sonner"
 import {
   BadgeCheck,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   Globe,
   Mail,
@@ -23,6 +21,7 @@ import {
 } from "lucide-react"
 import { adminUserApi, type AccountStatus, type Role, type User } from "@/lib/api"
 import { PageHeader } from "@/components/page-header"
+import { Pagination } from "@/components/pagination"
 import { AdminStatCard } from "@/components/admin/admin-stat-card"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -93,12 +92,11 @@ function formatDate(iso?: string) {
 type Filter = "ALL" | Role
 
 export default function AdminUsersPage() {
-  const { data, isLoading, mutate } = useSWR("admin-users", () => adminUserApi.list())
+  const [page, setPage] = useState(0)
+  const { data, isLoading, mutate } = useSWR(["admin-users", page], () => adminUserApi.list(page))
 
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<Filter>("ALL")
-  const [page, setPage] = useState(1)
-  const perPage = 8
 
   // Create / edit dialog state
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -112,7 +110,8 @@ export default function AdminUsersPage() {
   // Detail view state
   const [viewing, setViewing] = useState<User | null>(null)
 
-  const users = data ?? []
+  const users = data?.content ?? []
+  const totalPages = data?.totalPages ?? 1
 
   const stats = useMemo(() => {
     return {
@@ -131,12 +130,6 @@ export default function AdminUsersPage() {
       return matchesRole && matchesQuery
     })
   }, [users, filter, search])
-
-  // Reset page when filters change
-  useMemo(() => setPage(1), [filter, search])
-
-  const totalPages = Math.ceil(filtered.length / perPage)
-  const paginated = filtered.slice((page - 1) * perPage, page * perPage)
 
   function openCreate(role: Role = "LEARNER") {
     setEditing(null)
@@ -249,7 +242,7 @@ export default function AdminUsersPage() {
         <div className="flex h-64 items-center justify-center">
           <Spinner className="size-6 text-primary" />
         </div>
-      ) : paginated.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <Card className="flex h-64 items-center justify-center">
           <p className="text-sm text-muted-foreground">Aucun utilisateur trouvé.</p>
         </Card>
@@ -257,7 +250,7 @@ export default function AdminUsersPage() {
         <>
           {/* Card grid */}
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {paginated.map((u) => {
+            {filtered.map((u) => {
               const status = u.status ?? "ACTIVE"
               const isPendingTeacher = u.role === "TEACHER" && status === "PENDING"
               return (
@@ -334,24 +327,7 @@ export default function AdminUsersPage() {
 
           {/* Pagination */}
           {filtered.length > 0 && (
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-muted-foreground">
-                {(page - 1) * perPage + 1}-{Math.min(page * perPage, filtered.length)} sur {filtered.length}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
-                  <ChevronLeft className="size-4" />
-                  Precedent
-                </Button>
-                <span className="text-sm text-muted-foreground">
-                  Page {page} / {totalPages}
-                </span>
-                <Button size="sm" variant="outline" disabled={page === totalPages} onClick={() => setPage((p) => p + 1)}>
-                  Suivant
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            </div>
+            <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
           )}
         </>
       )}

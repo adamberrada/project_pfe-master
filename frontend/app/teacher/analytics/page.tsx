@@ -27,7 +27,8 @@ function failTone(rate: number) {
 
 export default function TeacherAnalyticsPage() {
   const { user } = useAuth()
-  const { data: courses } = useSWR(["teacher-courses", user?.id], () => courseApi.listTeacherCourses())
+  const { data: coursesData } = useSWR(["teacher-courses", user?.id, 0], () => courseApi.listTeacherCourses(0))
+  const courses = coursesData?.content ?? []
   const [courseId, setCourseId] = useState<string>("")
   const selectedCourse = courseId || courses?.[0]?.id || ""
 

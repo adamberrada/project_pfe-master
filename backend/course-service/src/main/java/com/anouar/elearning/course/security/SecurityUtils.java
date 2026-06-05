@@ -19,7 +19,9 @@ public final class SecurityUtils {
                 .map(authority -> authority.getAuthority().replace("ROLE_", ""))
                 .orElse("");
 
-        return new CurrentUser(authentication.getName(), role);
+        String name = authentication.getDetails() != null ? authentication.getDetails().toString() : authentication.getName();
+
+        return new CurrentUser(authentication.getName(), role, name);
     }
 
     public static String currentUserIdOrNull() {

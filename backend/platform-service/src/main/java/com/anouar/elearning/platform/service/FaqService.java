@@ -2,6 +2,7 @@ package com.anouar.elearning.platform.service;
 
 import com.anouar.elearning.platform.dto.FaqDTO;
 import com.anouar.elearning.platform.entity.Faq;
+import com.anouar.elearning.platform.entity.FaqCategory;
 import com.anouar.elearning.platform.exception.ResourceNotFoundException;
 import com.anouar.elearning.platform.repository.FaqRepository;
 import org.springframework.stereotype.Service;
@@ -39,7 +40,7 @@ public class FaqService {
         Faq faq = Faq.builder()
                 .question(request.question())
                 .answer(request.answer())
-                .category(request.category())
+                .category(request.category() == null ? FaqCategory.GENERAL : request.category())
                 .displayOrder(request.displayOrder() == null ? 0 : request.displayOrder())
                 .isPublished(Boolean.TRUE.equals(request.isPublished()))
                 .build();
@@ -51,7 +52,7 @@ public class FaqService {
                 .orElseThrow(() -> new ResourceNotFoundException("FAQ not found with id: " + id));
         faq.setQuestion(request.question());
         faq.setAnswer(request.answer());
-        faq.setCategory(request.category());
+        if (request.category() != null) faq.setCategory(request.category());
         faq.setDisplayOrder(request.displayOrder() == null ? 0 : request.displayOrder());
         faq.setPublished(Boolean.TRUE.equals(request.isPublished()));
         return toDto(faq);

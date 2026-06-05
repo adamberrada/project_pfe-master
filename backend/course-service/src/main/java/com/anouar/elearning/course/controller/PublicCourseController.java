@@ -10,6 +10,10 @@ import com.anouar.elearning.course.security.SecurityUtils;
 import com.anouar.elearning.course.service.CategoryService;
 import com.anouar.elearning.course.service.CourseService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,7 +34,7 @@ public class PublicCourseController {
     private final CategoryService categoryService;
 
     @GetMapping("/courses")
-    public ResponseEntity<ApiResponse<List<CourseResponse>>> browseCourses(
+    public ResponseEntity<ApiResponse<Page<CourseResponse>>> browseCourses(
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) String subCategoryId,
             @RequestParam(required = false) String keyword,
@@ -38,7 +42,8 @@ public class PublicCourseController {
             @RequestParam(required = false) CourseLevel level,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
-            @RequestParam(required = false, defaultValue = "popularity") String sortBy
+            @RequestParam(required = false, defaultValue = "popularity") String sortBy,
+            @PageableDefault(size = 12, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         String learnerId = SecurityUtils.currentUserIdOrNull();
         if (keyword != null || tag != null || categoryId != null || subCategoryId != null
@@ -46,12 +51,12 @@ public class PublicCourseController {
             return ResponseEntity.ok(ApiResponse.success(
                     "Published courses retrieved successfully!",
                     courseService.searchPublishedCourses(keyword, tag, categoryId, subCategoryId,
-                            level, minPrice, maxPrice, sortBy, learnerId)
+                            level, minPrice, maxPrice, sortBy, learnerId, pageable)
             ));
         }
         return ResponseEntity.ok(ApiResponse.success(
                 "Published courses retrieved successfully!",
-                courseService.browsePublishedCourses(categoryId, subCategoryId, keyword, tag, learnerId)
+                courseService.browsePublishedCourses(categoryId, subCategoryId, keyword, tag, learnerId, pageable)
         ));
     }
 
@@ -60,6 +65,14 @@ public class PublicCourseController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Recommended courses retrieved successfully!",
                 courseService.getRecommendedCourses(SecurityUtils.currentUserIdOrNull())
+        ));
+    }
+
+    @GetMapping("/courses/search")
+    public ResponseEntity<ApiResponse<List<CourseResponse>>> searchCourses(@RequestParam String q) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Search results retrieved successfully!",
+                courseService.searchCourses(q)
         ));
     }
 
@@ -92,6 +105,15 @@ public class PublicCourseController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Course reviews retrieved successfully!",
                 courseService.getCourseReviews(courseId)
+        ));
+    }
+
+    @GetMapping("/courses/{courseId}/reviews/average")
+    public ResponseEntity<ApiResponse<Double>> getAverageRating(@PathVariable String courseId) {
+        double avg = courseService.getAverageRating(courseId);
+        return ResponseEntity.ok(ApiResponse.success(
+                "Average rating retrieved successfully!",
+                Math.round(avg * 10.0) / 10.0
         ));
     }
 

@@ -8,6 +8,7 @@ import { Archive, BookOpen, GraduationCap, ImagePlus, MoreVertical, Pencil, Plus
 import { toast } from "sonner"
 import { courseApi, type Course } from "@/lib/api"
 import { PageHeader } from "@/components/page-header"
+import { Pagination } from "@/components/pagination"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -62,7 +63,8 @@ type Draft = { title: string; description: string; level: Course["level"]; categ
 const emptyDraft: Draft = { title: "", description: "", level: "BEGINNER", categoryId: "", subCategoryId: "", price: 0, durationHours: 0, tags: "", thumbnailUrl: undefined }
 
 export default function TeacherCoursesPage() {
-  const { data, isLoading, mutate } = useSWR("teacher-courses", () => courseApi.listTeacherCourses())
+  const [page, setPage] = useState(0)
+  const { data, isLoading, mutate } = useSWR(["teacher-courses", page], () => courseApi.listTeacherCourses(page))
   const { data: categories } = useSWR("categories", () => courseApi.listCategories())
   const { data: subCategories } = useSWR("subcategories", () => courseApi.listSubCategories())
   const [open, setOpen] = useState(false)
@@ -140,6 +142,9 @@ export default function TeacherCoursesPage() {
     }
   }
 
+  const courses = data?.content ?? []
+  const totalPages = data?.totalPages ?? 1
+
   return (
     <div>
       <PageHeader
@@ -156,7 +161,7 @@ export default function TeacherCoursesPage() {
         <div className="flex justify-center py-20">
           <Spinner className="size-6 text-primary" />
         </div>
-      ) : (data ?? []).length === 0 ? (
+      ) : courses.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
             <div className="flex size-12 items-center justify-center rounded-full bg-muted">
@@ -172,8 +177,9 @@ export default function TeacherCoursesPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {(data ?? []).map((course) => (
+        <>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {courses.map((course) => (
             <Card
               key={course.id}
               className="group overflow-hidden border-border/60 bg-card shadow-sm transition-all hover:shadow-md"
@@ -269,6 +275,8 @@ export default function TeacherCoursesPage() {
             </Card>
           ))}
         </div>
+        <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+      </>
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>

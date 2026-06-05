@@ -65,8 +65,8 @@ export function CourseCard({
       await courseApi.enroll(course.id)
       setEnrolled(true)
       toast.success(`"${course.title}" ajouté à vos cours`)
-      mutate("learner-courses", courseApi.listEnrolledCourses())
-      mutate("public-courses", courseApi.listPublicCourses())
+      mutate((key) => Array.isArray(key) && key[0] === "learner-courses")
+      mutate((key) => Array.isArray(key) && key[0] === "public-courses")
       mutate("learner-dashboard", analyticsApi.learnerDashboard())
     } catch {
       toast.error("Inscription impossible")
@@ -83,8 +83,8 @@ export function CourseCard({
       await courseApi.unenroll(course.id)
       setEnrolled(false)
       toast.success(`"${course.title}" retiré de vos cours`)
-      mutate("learner-courses", courseApi.listEnrolledCourses())
-      mutate("public-courses", courseApi.listPublicCourses())
+      mutate((key) => Array.isArray(key) && key[0] === "learner-courses")
+      mutate((key) => Array.isArray(key) && key[0] === "public-courses")
       mutate("learner-dashboard", analyticsApi.learnerDashboard())
     } catch {
       toast.error("Désinscription impossible")
@@ -101,12 +101,7 @@ export function CourseCard({
       const next = !favorite
       setFavorite(next)
       toast.success(next ? "Ajouté aux favoris" : "Retiré des favoris")
-      mutate("learner-courses", (courses: Course[] | undefined) =>
-        courses?.map((c) => (c.id === course.id ? { ...c, favorite: next } : c)),
-      )
-      mutate("public-courses", (courses: Course[] | undefined) =>
-        courses?.map((c) => (c.id === course.id ? { ...c, favorite: next } : c)),
-      )
+      mutate((key) => Array.isArray(key) && (key[0] === "learner-courses" || key[0] === "public-courses"))
     } catch {
       toast.error("Action impossible")
     }
@@ -116,7 +111,11 @@ export function CourseCard({
     <Card className="group flex h-full flex-col overflow-hidden pt-0 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg">
       <div className="relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-accent/10 to-primary/5">
         <Link href={href} className="absolute inset-0 flex items-center justify-center">
-          <BookOpen className="size-12 text-primary/40 transition-transform duration-300 group-hover:scale-110" />
+          {course.thumbnailUrl ? (
+            <img src={course.thumbnailUrl} alt="" className="absolute inset-0 size-full object-cover" crossOrigin="anonymous" />
+          ) : (
+            <BookOpen className="size-12 text-primary/40 transition-transform duration-300 group-hover:scale-110" />
+          )}
         </Link>
         <Badge variant="secondary" className="absolute left-3 top-3 text-xs shadow-sm">
           {levelLabels[course.level]}

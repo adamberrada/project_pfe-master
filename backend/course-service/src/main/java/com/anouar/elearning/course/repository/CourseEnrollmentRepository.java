@@ -1,6 +1,8 @@
 package com.anouar.elearning.course.repository;
 
 import com.anouar.elearning.course.entity.CourseEnrollment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,6 +16,7 @@ import java.util.Optional;
 public interface CourseEnrollmentRepository extends JpaRepository<CourseEnrollment, String> {
     Optional<CourseEnrollment> findByLearnerIdAndCourseId(String learnerId, String courseId);
     List<CourseEnrollment> findByLearnerIdAndActiveTrue(String learnerId);
+    Page<CourseEnrollment> findByLearnerIdAndActiveTrue(String learnerId, Pageable pageable);
 
     @Query("SELECT FUNCTION('DATE', e.enrolledAt) as activityDate, COUNT(e) FROM CourseEnrollment e WHERE e.enrolledAt BETWEEN :start AND :end GROUP BY FUNCTION('DATE', e.enrolledAt)")
     List<Object[]> countByDateBetween(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
@@ -26,4 +29,7 @@ public interface CourseEnrollmentRepository extends JpaRepository<CourseEnrollme
 
     @Query("SELECT COUNT(DISTINCT e.learnerId) FROM CourseEnrollment e WHERE e.active = true")
     long countDistinctActiveLearners();
+
+    @Query("SELECT COUNT(DISTINCT e.learnerId) FROM CourseEnrollment e WHERE e.course.id = :courseId AND e.active = true")
+    long countDistinctLearnersByCourseId(@Param("courseId") String courseId);
 }

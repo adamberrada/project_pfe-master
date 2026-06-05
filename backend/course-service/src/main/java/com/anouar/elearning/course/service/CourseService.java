@@ -7,18 +7,36 @@ import com.anouar.elearning.course.exception.ForbiddenException;
 import com.anouar.elearning.course.exception.ResourceNotFoundException;
 import com.anouar.elearning.course.repository.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 @Transactional(readOnly = true)
 public class CourseService {
+
+    @Value("${elearning.analytics.url:http://localhost:8085}")
+    private String analyticsServiceUrl;
+
+    private RestTemplate restTemplate = new RestTemplate();
 
     private final CourseRepository courseRepository;
     private final CategoryRepository categoryRepository;
@@ -33,6 +51,7 @@ public class CourseService {
     private final CourseMapper mapper;
     private final FileStorageService fileStorageService;
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse createCourse(String instructorId, CourseRequest request) {
         Category category = findCategory(request.getCategoryId());
@@ -55,6 +74,7 @@ public class CourseService {
         return mapper.toCourseResponse(courseRepository.save(course));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse updateCourse(String instructorId, String courseId, CourseRequest request) {
         Course course = findOwnedCourse(instructorId, courseId);
@@ -90,12 +110,14 @@ public class CourseService {
         return mapper.toCourseResponse(course);
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public void deleteCourseByTeacher(String instructorId, String courseId) {
         Course course = findOwnedCourse(instructorId, courseId);
         courseRepository.delete(course);
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public void deleteCourseByAdmin(String courseId) {
         courseRepository.delete(findCourse(courseId));
@@ -103,6 +125,7 @@ public class CourseService {
 
     // --- Admin chapter/lesson management (bypasses instructor ownership) ---
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public ChapterResponse createChapterByAdmin(String courseId, ChapterRequest request) {
         Course course = findCourse(courseId);
@@ -115,6 +138,7 @@ public class CourseService {
         return mapper.toChapterResponse(chapterRepository.save(chapter));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public ChapterResponse updateChapterByAdmin(String courseId, String chapterId, ChapterRequest request) {
         Chapter chapter = findChapterInCourse(courseId, chapterId);
@@ -124,11 +148,13 @@ public class CourseService {
         return mapper.toChapterResponse(chapterRepository.save(chapter));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public void deleteChapterByAdmin(String courseId, String chapterId) {
         chapterRepository.delete(findChapterInCourse(courseId, chapterId));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public LessonResponse createLessonByAdmin(String courseId, String chapterId, LessonRequest request) {
         Chapter chapter = findChapterInCourse(courseId, chapterId);
@@ -136,33 +162,37 @@ public class CourseService {
         Lesson lesson = Lesson.builder()
                 .title(request.getTitle())
                 .type(request.getType())
-                .videoUrl(request.getVideoUrl())
-                .externalUrl(request.getExternalUrl())
-                .textContent(request.getTextContent())
-                .orderIndex(request.getOrderIndex())
                 .chapter(chapter)
                 .build();
+        if (request.getOrderIndex() != null) {
+            lesson.setOrderIndex(request.getOrderIndex());
+        } else {
+            int maxOrder = lessonRepository.findByChapterIdOrderByOrderIndexAsc(chapterId)
+                    .stream().mapToInt(Lesson::getOrderIndex).max().orElse(-1);
+            lesson.setOrderIndex(maxOrder + 1);
+        }
+        applyLessonFields(lesson, request);
         return mapper.toLessonResponse(lessonRepository.save(lesson));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public LessonResponse updateLessonByAdmin(String courseId, String chapterId, String lessonId, LessonRequest request) {
         Lesson lesson = findLessonInChapter(courseId, chapterId, lessonId);
         validateLessonPayload(request);
         lesson.setTitle(request.getTitle());
         lesson.setType(request.getType());
-        lesson.setVideoUrl(request.getVideoUrl());
-        lesson.setExternalUrl(request.getExternalUrl());
-        lesson.setTextContent(request.getTextContent());
-        lesson.setOrderIndex(request.getOrderIndex());
+        applyLessonFields(lesson, request);
         return mapper.toLessonResponse(lessonRepository.save(lesson));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public void deleteLessonByAdmin(String courseId, String chapterId, String lessonId) {
         lessonRepository.delete(findLessonInChapter(courseId, chapterId, lessonId));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public List<LessonResponse> reorderLessonsByAdmin(String courseId, String chapterId, LessonOrderRequest request) {
         findChapterInCourse(courseId, chapterId);
@@ -177,6 +207,7 @@ public class CourseService {
         return mapper.toLessonResponses(lessonRepository.saveAll(lessons));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse submitCourse(String instructorId, String courseId) {
         Course course = findOwnedCourse(instructorId, courseId);
@@ -198,6 +229,7 @@ public class CourseService {
         return response;
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse archiveCourse(String instructorId, String courseId) {
         Course course = findOwnedCourse(instructorId, courseId);
@@ -205,6 +237,7 @@ public class CourseService {
         return mapper.toCourseResponse(courseRepository.save(course));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse approveCourse(String courseId) {
         Course course = findCourse(courseId);
@@ -215,6 +248,7 @@ public class CourseService {
         return mapper.toCourseResponse(courseRepository.save(course));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse rejectCourse(String courseId, String reason) {
         Course course = findCourse(courseId);
@@ -225,6 +259,7 @@ public class CourseService {
         return mapper.toCourseResponse(courseRepository.save(course));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse createCourseByAdmin(CourseRequest request) {
         Category category = findCategory(request.getCategoryId());
@@ -247,6 +282,7 @@ public class CourseService {
         return mapper.toCourseResponse(courseRepository.save(course));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse updateCourseByAdmin(String courseId, CourseRequest request) {
         Course course = findCourse(courseId);
@@ -271,12 +307,21 @@ public class CourseService {
         return enrichWithRatings(mapper.toCourseResponses(courseRepository.findByInstructorId(instructorId)));
     }
 
+    public Page<CourseResponse> getTeacherCourses(String instructorId, Pageable pageable) {
+        return enrichWithRatingsPage(mapper.toCourseResponsePage(courseRepository.findByInstructorId(instructorId, pageable)));
+    }
+
     public CourseResponse getTeacherCourse(String instructorId, String courseId) {
         return enrichWithReviews(enrichWithRating(mapper.toCourseResponse(findOwnedCourse(instructorId, courseId))));
     }
 
     public List<CourseResponse> getAllCoursesForAdmin(String keyword, String tag) {
         return enrichWithRatings(mapper.toCourseResponses(courseRepository.search(blankToNull(keyword), blankToNull(tag), null)));
+    }
+
+    public Page<CourseResponse> getAllCoursesForAdmin(String keyword, String tag, Pageable pageable) {
+        return enrichWithRatingsPage(mapper.toCourseResponsePage(
+                courseRepository.search(blankToNull(keyword), blankToNull(tag), null, pageable)));
     }
 
     public List<CourseResponse> browsePublishedCourses(String categoryId, String subCategoryId, String keyword, String tag, String learnerId) {
@@ -291,30 +336,72 @@ public class CourseService {
         return enrichWithFavorites(enrichWithRatings(responses), learnerId);
     }
 
-    public List<CourseResponse> getLearnerCourses(String learnerId) {
-        List<Course> courses = enrollmentRepository.findByLearnerIdAndActiveTrue(learnerId)
-                .stream()
-                .map(CourseEnrollment::getCourse)
-                .toList();
-        return enrichWithFavorites(enrichWithRatings(enrichWithReviews(mapper.toCourseResponses(courses))), learnerId);
+    @Cacheable(value = "courses", key = "'browse_'+#pageable.pageNumber+'_'+#pageable.pageSize")
+    public Page<CourseResponse> browsePublishedCourses(String categoryId, String subCategoryId, String keyword, String tag, String learnerId, Pageable pageable) {
+        Page<Course> coursePage;
+        if (subCategoryId != null && !subCategoryId.isBlank()) {
+            coursePage = courseRepository.findBySubCategoryIdAndStatus(subCategoryId, CourseStatus.PUBLISHED, pageable);
+        } else if (categoryId != null && !categoryId.isBlank()) {
+            coursePage = courseRepository.findByCategoryIdAndStatus(categoryId, CourseStatus.PUBLISHED, pageable);
+        } else {
+            coursePage = courseRepository.search(blankToNull(keyword), blankToNull(tag), CourseStatus.PUBLISHED, pageable);
+        }
+        return enrichWithEnrolledPage(enrichWithFavoritesPage(enrichWithRatingsPage(mapper.toCourseResponsePage(coursePage)), learnerId), learnerId);
     }
 
+    public Page<CourseResponse> getPublicCoursesByCategory(String categoryId, String sortBy, String learnerId, Pageable pageable) {
+        Page<Course> coursePage = courseRepository.findByCategoryIdAndStatus(categoryId, CourseStatus.PUBLISHED, pageable);
+        return enrichWithEnrolledPage(enrichWithFavoritesPage(enrichWithRatingsPage(mapper.toCourseResponsePage(coursePage)), learnerId), learnerId);
+    }
+
+    public Page<CourseResponse> getPublicCoursesBySubCategory(String subCategoryId, String sortBy, String learnerId, Pageable pageable) {
+        Page<Course> coursePage = courseRepository.findBySubCategoryIdAndStatus(subCategoryId, CourseStatus.PUBLISHED, pageable);
+        return enrichWithEnrolledPage(enrichWithFavoritesPage(enrichWithRatingsPage(mapper.toCourseResponsePage(coursePage)), learnerId), learnerId);
+    }
+
+    public Page<CourseResponse> getLearnerCourses(String learnerId, Pageable pageable) {
+        Page<CourseEnrollment> enrollmentPage = enrollmentRepository.findByLearnerIdAndActiveTrue(learnerId, pageable);
+        List<Course> courses = enrollmentPage.getContent().stream()
+                .map(CourseEnrollment::getCourse)
+                .toList();
+        Page<CourseResponse> responsePage = new PageImpl<>(
+                mapper.toCourseResponses(courses),
+                pageable,
+                enrollmentPage.getTotalElements()
+        );
+        return enrichWithFavoritesPage(enrichWithRatingsPage(enrichWithReviewsPage(responsePage)), learnerId);
+    }
+
+    public CourseResponse getLearnerCourse(String learnerId, String courseId) {
+        Course course = findPublishedCourse(courseId);
+        return enrichWithProgress(
+            enrichWithReviews(enrichWithRating(enrichWithFavorite(mapper.toCourseResponse(course), learnerId))),
+            learnerId);
+    }
+
+    @Cacheable(value = "courses", key = "#courseId + ':' + (#learnerId != null ? #learnerId : 'anonymous')")
     public CourseResponse getPublishedCourse(String courseId, String learnerId) {
         Course course = findCourse(courseId);
         if (course.getStatus() != CourseStatus.PUBLISHED) {
             throw new ResourceNotFoundException("Published course not found with id: " + courseId);
         }
         return enrichWithProgress(
+            enrichWithEnrolled(
             enrichWithReviews(enrichWithRating(enrichWithFavorite(mapper.toCourseResponse(course), learnerId))),
+            learnerId),
             learnerId);
     }
 
+    @Cacheable(value = "courses", key = "#courseId + ':' + (#learnerId != null ? #learnerId : 'anonymous')")
     public CourseResponse getAnyCourse(String courseId, String learnerId) {
         return enrichWithProgress(
+            enrichWithEnrolled(
             enrichWithReviews(enrichWithRating(enrichWithFavorite(mapper.toCourseResponse(findCourse(courseId)), learnerId))),
+            learnerId),
             learnerId);
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public ChapterResponse createChapter(String instructorId, String courseId, ChapterRequest request) {
         Course course = findOwnedCourse(instructorId, courseId);
@@ -327,6 +414,7 @@ public class CourseService {
         return mapper.toChapterResponse(chapterRepository.save(chapter));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public ChapterResponse updateChapter(String instructorId, String courseId, String chapterId, ChapterRequest request) {
         Chapter chapter = findOwnedChapter(instructorId, courseId, chapterId);
@@ -336,11 +424,13 @@ public class CourseService {
         return mapper.toChapterResponse(chapterRepository.save(chapter));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public void deleteChapter(String instructorId, String courseId, String chapterId) {
         chapterRepository.delete(findOwnedChapter(instructorId, courseId, chapterId));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public LessonResponse createLesson(String instructorId, String courseId, String chapterId, LessonRequest request) {
         Chapter chapter = findOwnedChapter(instructorId, courseId, chapterId);
@@ -348,33 +438,37 @@ public class CourseService {
         Lesson lesson = Lesson.builder()
                 .title(request.getTitle())
                 .type(request.getType())
-                .videoUrl(request.getVideoUrl())
-                .externalUrl(request.getExternalUrl())
-                .textContent(request.getTextContent())
-                .orderIndex(request.getOrderIndex())
                 .chapter(chapter)
                 .build();
+        if (request.getOrderIndex() != null) {
+            lesson.setOrderIndex(request.getOrderIndex());
+        } else {
+            int maxOrder = lessonRepository.findByChapterIdOrderByOrderIndexAsc(chapterId)
+                    .stream().mapToInt(Lesson::getOrderIndex).max().orElse(-1);
+            lesson.setOrderIndex(maxOrder + 1);
+        }
+        applyLessonFields(lesson, request);
         return mapper.toLessonResponse(lessonRepository.save(lesson));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public LessonResponse updateLesson(String instructorId, String courseId, String chapterId, String lessonId, LessonRequest request) {
         Lesson lesson = findOwnedLesson(instructorId, courseId, chapterId, lessonId);
         validateLessonPayload(request);
         lesson.setTitle(request.getTitle());
         lesson.setType(request.getType());
-        lesson.setVideoUrl(request.getVideoUrl());
-        lesson.setExternalUrl(request.getExternalUrl());
-        lesson.setTextContent(request.getTextContent());
-        lesson.setOrderIndex(request.getOrderIndex());
+        applyLessonFields(lesson, request);
         return mapper.toLessonResponse(lessonRepository.save(lesson));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public void deleteLesson(String instructorId, String courseId, String chapterId, String lessonId) {
         lessonRepository.delete(findOwnedLesson(instructorId, courseId, chapterId, lessonId));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public List<LessonResponse> reorderLessons(String instructorId, String courseId, String chapterId, LessonOrderRequest request) {
         findOwnedChapter(instructorId, courseId, chapterId);
@@ -389,6 +483,7 @@ public class CourseService {
         return mapper.toLessonResponses(lessonRepository.saveAll(lessons));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public ProgressResponse completeLesson(String learnerId, String lessonId) {
         Lesson lesson = lessonRepository.findById(lessonId)
@@ -400,14 +495,65 @@ public class CourseService {
         checkEnrolled(learnerId, course);
 
         LessonProgress progress = progressRepository.findByLearnerIdAndLessonId(learnerId, lessonId)
-                .orElse(LessonProgress.builder().learnerId(learnerId).lesson(lesson).build());
+                .orElse(LessonProgress.builder()
+                        .learnerId(learnerId)
+                        .lesson(lesson)
+                        .courseId(course.getId())
+                        .build());
         progress.setCompleted(true);
         progress.setCompletedAt(LocalDateTime.now());
         progressRepository.save(progress);
 
+        fireLessonCompleteEvent(learnerId, course.getId());
+
         return buildProgressResponse(learnerId, lesson, progress);
     }
 
+    private void fireLessonCompleteEvent(String learnerId, String courseId) {
+        try {
+            int completed = progressRepository.countByLearnerIdAndLessonChapterCourseIdAndCompletedTrue(learnerId, courseId);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            Map<String, Object> body = Map.of(
+                    "learnerId", learnerId,
+                    "minutesSpent", 10,
+                    "lessonsCompleted", completed,
+                    "activityDate", LocalDate.now().toString()
+            );
+            HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
+            restTemplate.postForEntity(
+                    analyticsServiceUrl + "/api/internal/analytics/events/lesson-complete",
+                    request,
+                    String.class
+            );
+        } catch (Exception e) {
+            log.warn("Failed to fire lesson complete event to analytics: {}", e.getMessage());
+        }
+    }
+
+    private void fireEnrollmentEvent(String learnerId, String courseId, String instructorId, BigDecimal price) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            Map<String, Object> body = Map.of(
+                    "learnerId", learnerId,
+                    "courseId", courseId,
+                    "teacherId", instructorId,
+                    "courseTitle", "",
+                    "amount", price != null ? price.doubleValue() : 0.0
+            );
+            HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, headers);
+            restTemplate.postForEntity(
+                    analyticsServiceUrl + "/api/internal/analytics/events/enrollment",
+                    request,
+                    String.class
+            );
+        } catch (Exception e) {
+            log.warn("Failed to fire enrollment event to analytics: {}", e.getMessage());
+        }
+    }
+
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse addFavorite(String learnerId, String courseId) {
         Course course = findPublishedCourse(courseId);
@@ -421,13 +567,16 @@ public class CourseService {
         return enrichWithReviews(enrichWithRating(enrichWithFavorite(mapper.toCourseResponse(course), learnerId)));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public CourseResponse enrollCourse(String learnerId, String courseId) {
         Course course = findPublishedCourse(courseId);
         ensureActiveEnrollment(learnerId, course);
+        fireEnrollmentEvent(learnerId, courseId, course.getInstructorId(), course.getPrice());
         return enrichWithReviews(enrichWithRating(mapper.toCourseResponse(course)));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public ReviewResponse reviewCourse(String learnerId, String courseId, ReviewRequest request) {
         Course course = findPublishedCourse(courseId);
@@ -443,6 +592,7 @@ public class CourseService {
         return mapper.toReviewResponse(reviewRepository.save(review));
     }
 
+    @CacheEvict(value = "courses", allEntries = true)
     @Transactional
     public void unenroll(String learnerId, String courseId) {
         CourseEnrollment enrollment = enrollmentRepository.findByLearnerIdAndCourseId(learnerId, courseId)
@@ -488,8 +638,8 @@ public class CourseService {
 
         Comparator<CourseResponse> comparator = switch (blankToNull(sortBy) != null ? sortBy : "popularity") {
             case "rating" -> Comparator.comparingDouble(CourseResponse::getAverageRating).reversed();
-            case "price-asc" -> Comparator.comparingDouble(r -> r.getPrice().doubleValue());
-            case "price-desc" -> Comparator.comparingDouble(r -> r.getPrice().doubleValue());
+            case "price-asc" -> Comparator.comparingDouble((CourseResponse r) -> r.getPrice().doubleValue());
+            case "price-desc" -> Comparator.comparingDouble((CourseResponse r) -> r.getPrice().doubleValue()).reversed();
             case "newest" -> Comparator.comparing(CourseResponse::getCreatedAt).reversed();
             case "popularity" ->
                     Comparator.<CourseResponse>comparingInt(r -> r.getRatingCount() != null ? r.getRatingCount() : 0).reversed()
@@ -500,17 +650,80 @@ public class CourseService {
         return responses;
     }
 
+    public Page<CourseResponse> searchPublishedCourses(
+            String keyword, String tag, String categoryId, String subCategoryId,
+            CourseLevel level, BigDecimal minPrice, BigDecimal maxPrice,
+            String sortBy, String learnerId, Pageable pageable
+    ) {
+        Page<Course> results = courseRepository.searchPublished(
+                blankToNull(keyword), blankToNull(tag),
+                blankToNull(categoryId), blankToNull(subCategoryId),
+                level, minPrice, maxPrice, pageable);
+        Page<CourseResponse> responses = enrichWithEnrolledPage(enrichWithFavoritesPage(enrichWithRatingsPage(mapper.toCourseResponsePage(results)), learnerId), learnerId);
+
+        if (responses.hasContent() && sortBy != null && !sortBy.equals("popularity")) {
+            Comparator<CourseResponse> comparator = switch (sortBy) {
+                case "rating" -> Comparator.comparingDouble(CourseResponse::getAverageRating).reversed();
+                case "price-asc" -> Comparator.comparingDouble((CourseResponse r) -> r.getPrice().doubleValue());
+                case "price-desc" -> Comparator.comparingDouble((CourseResponse r) -> r.getPrice().doubleValue()).reversed();
+                case "newest" -> Comparator.comparing(CourseResponse::getCreatedAt).reversed();
+                default -> null;
+            };
+            if (comparator != null) {
+                List<CourseResponse> sorted = new ArrayList<>(responses.getContent());
+                sorted.sort(comparator);
+                return new PageImpl<>(sorted, pageable, responses.getTotalElements());
+            }
+        }
+        return responses;
+    }
+
     public List<String> searchSuggestions(String keyword) {
         if (keyword == null || keyword.isBlank()) return List.of();
         return courseRepository.searchSuggestions(keyword).stream().limit(5).toList();
+    }
+
+    public List<CourseResponse> searchCourses(String query) {
+        return courseRepository.findByTitleContainingIgnoreCaseOrDescriptionContainingIgnoreCase(query, query)
+            .stream()
+            .map(mapper::toCourseResponse)
+            .toList();
     }
 
     // ======================== REVIEWS ========================
 
     public List<ReviewResponse> getCourseReviews(String courseId) {
         Course course = findCourse(courseId);
-        return reviewRepository.findByCourseId(course.getId())
+        return reviewRepository.findByCourseIdOrderByCreatedAtDesc(course.getId())
                 .stream().map(mapper::toReviewResponse).toList();
+    }
+
+    @CacheEvict(value = "courses", allEntries = true)
+    @Transactional
+    public ReviewResponse updateReview(String learnerId, String reviewId, ReviewRequest request) {
+        CourseReview review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review not found with id: " + reviewId));
+        if (!review.getLearnerId().equals(learnerId)) {
+            throw new ForbiddenException("You can only update your own reviews");
+        }
+        review.setRating(request.getRating());
+        review.setComment(request.getComment());
+        return mapper.toReviewResponse(reviewRepository.save(review));
+    }
+
+    @CacheEvict(value = "courses", allEntries = true)
+    @Transactional
+    public void deleteReview(String learnerId, String reviewId) {
+        CourseReview review = reviewRepository.findById(reviewId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review not found with id: " + reviewId));
+        if (!review.getLearnerId().equals(learnerId)) {
+            throw new ForbiddenException("You can only delete your own reviews");
+        }
+        reviewRepository.delete(review);
+    }
+
+    public List<LessonProgress> getLessonProgress(String learnerId, String courseId) {
+        return progressRepository.findByLearnerIdAndCourseId(learnerId, courseId);
     }
 
     public double getLearnerCourseProgress(String learnerId, String courseId) {
@@ -520,9 +733,24 @@ public class CourseService {
         return (completed * 100.0) / totalLessons;
     }
 
+    public double getAverageRating(String courseId) {
+        Course course = findCourse(courseId);
+        List<CourseReview> reviews = reviewRepository.findByCourseId(course.getId());
+        if (reviews.isEmpty()) return 0.0;
+        return Math.round(reviews.stream().mapToInt(CourseReview::getRating).average().orElse(0.0) * 10.0) / 10.0;
+    }
+
     public boolean canReviewCourse(String learnerId, String courseId) {
         double progress = getLearnerCourseProgress(learnerId, courseId);
         return progress >= 80.0;
+    }
+
+    public boolean isCourseCompleted(String learnerId, String courseId) {
+        checkEnrolled(learnerId, findCourse(courseId));
+        int totalLessons = lessonRepository.countByChapterCourseId(courseId);
+        if (totalLessons == 0) return false;
+        int completed = progressRepository.countByLearnerIdAndLessonChapterCourseIdAndCompletedTrue(learnerId, courseId);
+        return completed == totalLessons;
     }
 
     // ======================== HELPERS ========================
@@ -555,6 +783,41 @@ public class CourseService {
         return response;
     }
 
+    private Page<CourseResponse> enrichWithFavoritesPage(Page<CourseResponse> responses, String learnerId) {
+        if (learnerId == null) return responses;
+        Set<String> favoritedIds = favoriteRepository.findByLearnerId(learnerId)
+                .stream().map(f -> f.getCourse().getId()).collect(Collectors.toSet());
+        responses.forEach(r -> r.setFavorite(favoritedIds.contains(r.getId())));
+        return responses;
+    }
+
+    private CourseResponse enrichWithEnrolled(CourseResponse response, String learnerId) {
+        if (learnerId == null) return response;
+        boolean enrolled = enrollmentRepository.findByLearnerIdAndCourseId(learnerId, response.getId())
+                .map(CourseEnrollment::isActive)
+                .orElse(false);
+        response.setEnrolled(enrolled);
+        return response;
+    }
+
+    private Page<CourseResponse> enrichWithEnrolledPage(Page<CourseResponse> responses, String learnerId) {
+        if (learnerId == null) return responses;
+        List<CourseEnrollment> enrollments = enrollmentRepository.findByLearnerIdAndActiveTrue(learnerId);
+        Set<String> enrolledIds = enrollments.stream().map(e -> e.getCourse().getId()).collect(Collectors.toSet());
+        responses.forEach(r -> r.setEnrolled(enrolledIds.contains(r.getId())));
+        return responses;
+    }
+
+    private Page<CourseResponse> enrichWithRatingsPage(Page<CourseResponse> responses) {
+        responses.forEach(this::enrichWithRating);
+        return responses;
+    }
+
+    private Page<CourseResponse> enrichWithReviewsPage(Page<CourseResponse> responses) {
+        responses.forEach(this::enrichWithReviews);
+        return responses;
+    }
+
     private List<CourseResponse> enrichWithFavorites(List<CourseResponse> responses, String learnerId) {
         if (learnerId == null) return responses;
         Set<String> favoritedIds = favoriteRepository.findByLearnerId(learnerId)
@@ -573,6 +836,7 @@ public class CourseService {
             response.setAverageRating(Math.round(avg * 10.0) / 10.0);
             response.setRatingCount(reviews.size());
         }
+        response.setStudentsCount((int) enrollmentRepository.countDistinctLearnersByCourseId(response.getId()));
         return response;
     }
 
@@ -582,13 +846,27 @@ public class CourseService {
         return response;
     }
 
+    private CourseResponse enrichWithStudentsCount(CourseResponse response) {
+        if (response != null) {
+            response.setStudentsCount((int) enrollmentRepository.countDistinctLearnersByCourseId(response.getId()));
+        }
+        return response;
+    }
+
     private List<CourseResponse> enrichWithRatings(List<CourseResponse> responses) {
         responses.forEach(this::enrichWithRating);
+        responses.forEach(this::enrichWithStudentsCount);
         return responses;
     }
 
     private List<CourseResponse> enrichWithReviews(List<CourseResponse> responses) {
         responses.forEach(this::enrichWithReviews);
+        responses.forEach(this::enrichWithStudentsCount);
+        return responses;
+    }
+
+    private List<CourseResponse> enrichWithStudentsCount(List<CourseResponse> responses) {
+        responses.forEach(this::enrichWithStudentsCount);
         return responses;
     }
 
@@ -632,22 +910,54 @@ public class CourseService {
     }
 
     private void validateLessonPayload(LessonRequest request) {
+        String url = resolveUrl(request);
+        String content = resolveContent(request);
         switch (request.getType()) {
             case VIDEO -> {
-                if (request.getVideoUrl() == null || request.getVideoUrl().isBlank()) {
-                    throw new BusinessException("A VIDEO lesson requires videoUrl");
+                if (url == null || url.isBlank()) {
+                    throw new BusinessException("A VIDEO lesson requires videoUrl or url");
                 }
             }
             case EXTERNAL_LINK -> {
-                if (request.getExternalUrl() == null || request.getExternalUrl().isBlank()) {
-                    throw new BusinessException("An EXTERNAL_LINK lesson requires externalUrl");
+                if (url == null || url.isBlank()) {
+                    throw new BusinessException("An EXTERNAL_LINK lesson requires externalUrl or url");
                 }
             }
             case TEXT -> {
-                if (request.getTextContent() == null || request.getTextContent().isBlank()) {
-                    throw new BusinessException("A TEXT lesson requires textContent");
+                if (content == null || content.isBlank()) {
+                    throw new BusinessException("A TEXT lesson requires textContent or content");
                 }
             }
+        }
+    }
+
+    private String resolveUrl(LessonRequest request) {
+        return firstNonBlank(request.getUrl(), request.getVideoUrl(), request.getExternalUrl());
+    }
+
+    private String resolveContent(LessonRequest request) {
+        return firstNonBlank(request.getContent(), request.getTextContent());
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String v : values) {
+            if (v != null && !v.isBlank()) return v;
+        }
+        return null;
+    }
+
+    private void applyLessonFields(Lesson lesson, LessonRequest request) {
+        lesson.setTitle(request.getTitle());
+        lesson.setType(request.getType());
+        String url = resolveUrl(request);
+        if (request.getType() == LessonType.VIDEO) {
+            lesson.setVideoUrl(url);
+        } else if (request.getType() == LessonType.EXTERNAL_LINK) {
+            lesson.setExternalUrl(url);
+        }
+        lesson.setTextContent(resolveContent(request));
+        if (request.getOrderIndex() != null) {
+            lesson.setOrderIndex(request.getOrderIndex());
         }
     }
 

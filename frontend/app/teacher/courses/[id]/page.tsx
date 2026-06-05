@@ -38,7 +38,8 @@ export default function ManageCoursePage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const { user } = useAuth()
-  const { data: courses, isLoading } = useSWR(["teacher-courses", user?.id], () => courseApi.listTeacherCourses(), { revalidateOnMount: true })
+  const { data: coursesData, isLoading } = useSWR(["teacher-courses", user?.id, 0], () => courseApi.listTeacherCourses(0), { revalidateOnMount: true })
+  const courses = coursesData?.content ?? []
   const course = courses?.find((c) => c.id === id)
 
   if (isLoading) {

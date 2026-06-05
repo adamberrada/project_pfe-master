@@ -68,12 +68,11 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent>
             <Tabs value={role} onValueChange={(v) => setRole(v as Role)} className="mb-5">
-              <TabsList className="grid w-full grid-cols-3 border-white/10 bg-white/5">
+              <TabsList className="grid w-full grid-cols-2 border-white/10 bg-white/5">
                 <TabsTrigger value="LEARNER" className="text-white/60 data-[state=active]:bg-white/10 data-[state=active]:text-white">{t("auth.learner")}</TabsTrigger>
                 <TabsTrigger value="TEACHER" className="text-white/60 data-[state=active]:bg-white/10 data-[state=active]:text-white">{t("auth.teacher")}</TabsTrigger>
-                <TabsTrigger value="ADMIN" className="text-white/60 data-[state=active]:bg-white/10 data-[state=active]:text-white">{t("auth.admin")}</TabsTrigger>
               </TabsList>
-              {(["LEARNER", "TEACHER", "ADMIN"] as const).map((r) => (
+              {(["LEARNER", "TEACHER"] as const).map((r) => (
                 <TabsContent key={r} value={r}>
                   <form onSubmit={handleSubmit} className="flex flex-col gap-4" suppressHydrationWarning>
                     <div className="flex flex-col gap-2">

@@ -20,6 +20,7 @@ public class HeaderAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String userId = request.getHeader("X-User-Id");
         String role = request.getHeader("X-User-Role");
+        String userName = request.getHeader("X-User-Name");
 
         if (userId != null && !userId.isBlank() && role != null && !role.isBlank()) {
             String normalizedRole = normalizeRole(role);
@@ -28,6 +29,7 @@ public class HeaderAuthenticationFilter extends OncePerRequestFilter {
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + normalizedRole))
             );
+            authentication.setDetails(userName != null ? userName : userId);
             SecurityContextHolder.getContext().setAuthentication(authentication);
         }
 

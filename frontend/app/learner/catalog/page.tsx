@@ -6,6 +6,7 @@ import { ChevronRight, FolderTree, Hash, PanelLeftClose, PanelLeftOpen, Search, 
 import { courseApi } from "@/lib/api"
 import { PageHeader } from "@/components/page-header"
 import { CourseCard } from "@/components/course-card"
+import { Pagination } from "@/components/pagination"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
@@ -40,8 +41,11 @@ const SORT_OPTIONS = [
   { value: "price-desc", label: "Prix décroissant" },
 ] as const
 
+const PER_PAGE = 12
+
 export default function CatalogPage() {
-  const { data: courses, isLoading } = useSWR("public-courses", () => courseApi.listPublicCourses())
+  const [serverPage, setServerPage] = useState(0)
+  const { data: coursesData, isLoading } = useSWR(["public-courses", serverPage], () => courseApi.listPublicCourses(serverPage))
   const { data: recommended } = useSWR("recommended-courses", () => courseApi.getRecommendedCourses(), { revalidateOnFocus: false })
   const { data: categories } = useSWR("categories", () => courseApi.listCategories())
   const { data: subCategories } = useSWR("sub-categories", () => courseApi.listSubCategories())
@@ -67,10 +71,13 @@ export default function CatalogPage() {
   const [sortBy, setSortBy] = useState("popularity")
   const [filtersOpen, setFiltersOpen] = useState(false)
 
+  const courses = coursesData?.content ?? []
+  const totalPages = coursesData?.totalPages ?? 1
+
   // All distinct tags
   const allTags = useMemo(() => {
     const set = new Set<string>()
-    for (const c of courses ?? []) (c.tags ?? []).forEach((t) => set.add(t))
+    for (const c of courses) (c.tags ?? []).forEach((t) => set.add(t))
     return Array.from(set).sort((a, b) => a.localeCompare(b))
   }, [courses])
 
@@ -200,6 +207,15 @@ export default function CatalogPage() {
   }, [courses, activeCategory, activeSubCategory, mode, keywords, activeTags, activeLevel, priceFilter, sortBy])
 
   const hasFilters = !!keywords.trim() || activeTags.length > 0 || !!activeCategory || !!activeSubCategory || !!activeLevel || priceFilter !== "all" || sortBy !== "popularity"
+
+  const [filterPage, setFilterPage] = useState(0)
+  const filterTotalPages = Math.ceil(filtered.length / PER_PAGE)
+  const paginatedFiltered = filtered.slice(filterPage * PER_PAGE, (filterPage + 1) * PER_PAGE)
+
+  function handleServerPageChange(newPage: number) {
+    setServerPage(newPage)
+    setFilterPage(0)
+  }
 
   return (
     <div>
@@ -439,11 +455,18 @@ export default function CatalogPage() {
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className={cn("grid gap-4 sm:grid-cols-2", treeOpen ? "xl:grid-cols-3" : "lg:grid-cols-3 2xl:grid-cols-4")}>
-              {filtered.map((course) => (
-                <CourseCard key={course.id} course={course} href={`/learner/courses/${course.id}`} enrollable favoriteable />
-              ))}
-            </div>
+            <>
+              <div className={cn("grid gap-4 sm:grid-cols-2", treeOpen ? "xl:grid-cols-3" : "lg:grid-cols-3 2xl:grid-cols-4")}>
+                {paginatedFiltered.map((course) => (
+                  <CourseCard key={course.id} course={course} href={`/learner/courses/${course.id}`} enrollable favoriteable />
+                ))}
+              </div>
+              {hasFilters ? (
+                <Pagination page={filterPage} totalPages={filterTotalPages} onPageChange={setFilterPage} />
+              ) : (
+                <Pagination page={serverPage} totalPages={totalPages} onPageChange={handleServerPageChange} />
+              )}
+            </>
           )}
         </div>
       </div>

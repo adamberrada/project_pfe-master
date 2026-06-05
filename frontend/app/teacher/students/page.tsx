@@ -44,7 +44,8 @@ function scoreTone(score: number) {
 
 export default function TeacherStudentsPage() {
   const { user } = useAuth()
-  const { data: courses } = useSWR(["teacher-courses", user?.id], () => courseApi.listTeacherCourses())
+  const { data: coursesData } = useSWR(["teacher-courses", user?.id, 0], () => courseApi.listTeacherCourses(0))
+  const courses = coursesData?.content ?? []
   const [courseId, setCourseId] = useState<string>("")
   const selected = courseId || courses?.[0]?.id || ""
 

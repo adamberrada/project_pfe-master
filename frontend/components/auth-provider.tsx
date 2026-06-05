@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
-import { authApi, clearToken, getToken, type Role, type User } from "@/lib/api"
+import { authApi, clearAuthFlag, isLoggedIn, setAuthFlag, type Role, type User } from "@/lib/api"
 
 interface AuthContextValue {
   user: User | null
@@ -33,8 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    const token = getToken()
-    if (!token) {
+    if (!isLoggedIn()) {
       setLoading(false)
       return
     }
@@ -48,7 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // me() failed (backend down). If we had a cached user, keep it so the
         // user can continue working. Only force-logout when no cached session exists.
         if (!cachedUser) {
-          clearToken()
+          clearAuthFlag()
           setUser(null)
           if (typeof window !== "undefined") window.localStorage.removeItem(STORAGE_KEY)
         }
@@ -66,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string, role?: Role) => {
       const u = await authApi.login({ email, password, role })
+      setAuthFlag()
       persist(u)
       return u
     },
@@ -77,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Security: admin accounts can never be self-registered.
       const safeRole: Role = role === "ADMIN" ? "LEARNER" : role
       const u = await authApi.register({ name, email, password, role: safeRole })
+      setAuthFlag()
       persist(u)
       return u
     },

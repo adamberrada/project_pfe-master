@@ -1,5 +1,5 @@
 import { API_TIMEOUT_MS, SERVICES, USE_MOCK_FALLBACK, type ServiceName } from "./config"
-import { clearToken, getToken } from "./token"
+import { clearAuthFlag } from "./token"
 import type { Role, User } from "./types"
 
 const USER_KEY = "edu_user"
@@ -116,12 +116,13 @@ export async function request<T>(service: ServiceName, path: string, options: Re
 
   const headers: Record<string, string> = {}
   if (body) headers["Content-Type"] = "application/json"
-  const token = getToken()
-  if (token) headers["Authorization"] = `Bearer ${token}`
+  // JWT is sent via HttpOnly cookie automatically (credentials: "include").
   // Microservices authenticate via X-User-* headers (JWT validated on auth-service).
   const cachedUser = getStoredUser()
   if (cachedUser?.id) headers["X-User-Id"] = cachedUser.id
   if (cachedUser?.role) headers["X-User-Role"] = cachedUser.role
+  if (cachedUser?.name) headers["X-User-Name"] = cachedUser.name
+  if (process.env.NEXT_PUBLIC_INTERNAL_SECRET) headers["X-Internal-Secret"] = process.env.NEXT_PUBLIC_INTERNAL_SECRET
 
   try {
     const controller = new AbortController()
@@ -148,8 +149,8 @@ export async function request<T>(service: ServiceName, path: string, options: Re
       }
       // Auth errors should always surface, never get mocked away.
       if (res.status === 401 || res.status === 403) {
-        // Stale/invalid token: drop it so the user is sent back to login.
-        clearToken()
+        // Stale/invalid session: clear flag so the user is sent back to login.
+        clearAuthFlag()
         throw new ApiError(errorMessage || "Unauthorized", res.status)
       }
       throw new ApiError(errorMessage, res.status)

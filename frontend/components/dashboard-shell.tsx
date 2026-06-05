@@ -29,6 +29,7 @@ import { ThemeSelector } from "@/components/theme-selector"
 import { FloatingPomodoro } from "@/components/floating-pomodoro"
 import { QrCodeButton } from "@/components/qr-code"
 import { SidebarParticles } from "@/components/sidebar-particles"
+import { GlobalSearch } from "@/components/global-search"
 import "@/lib/i18n"
 
 export interface NavItem {
@@ -304,6 +305,9 @@ export function DashboardShell({
             </Button>
           </div>
 
+          <div className="flex flex-1 items-center justify-center px-4">
+            <GlobalSearch />
+          </div>
           <div className="flex items-center gap-2">
             <FloatingPomodoro />
             <ThemeSelector />

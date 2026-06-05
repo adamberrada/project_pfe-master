@@ -70,9 +70,12 @@ export interface Chapter {
 export interface Review {
   id: string
   author: string
+  learnerId?: string
+  courseId?: string
   rating: number
   comment: string
   createdAt: string
+  updatedAt?: string
 }
 
 export interface Course {
@@ -377,6 +380,17 @@ export interface AchievementItem {
 
 export interface CourseSuggestion {
   title: string
+}
+
+export interface PagedResponse<T> {
+  content: T[]
+  totalPages: number
+  totalElements: number
+  size: number
+  number: number
+  first: boolean
+  last: boolean
+  empty: boolean
 }
 
 // ======================== ACTIVITY HEATMAP & SCORE HISTORY ========================

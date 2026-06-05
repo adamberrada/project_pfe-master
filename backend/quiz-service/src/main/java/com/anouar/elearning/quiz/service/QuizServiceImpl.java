@@ -7,6 +7,8 @@ import com.anouar.elearning.quiz.exception.ForbiddenException;
 import com.anouar.elearning.quiz.exception.ResourceNotFoundException;
 import com.anouar.elearning.quiz.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -42,6 +44,7 @@ public class QuizServiceImpl implements QuizService {
     private String aiUrl;
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse createQuiz(String teacherId, QuizCreateRequest request) {
         Quiz quiz = Quiz.builder()
@@ -58,6 +61,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse updateQuiz(String teacherId, String quizId, QuizUpdateRequest request) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
@@ -67,12 +71,14 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public void deleteQuiz(String teacherId, String quizId) {
         quizRepository.delete(findOwnedQuiz(teacherId, quizId));
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse setChrono(String teacherId, String quizId, ChronoRequest request) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
@@ -81,6 +87,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse setBareme(String teacherId, String quizId, BaremeRequest request) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
@@ -90,6 +97,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuestionResponse addQuestion(String teacherId, String quizId, QuestionRequest request) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
@@ -119,6 +127,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public void removeQuestion(String teacherId, String quizId, String questionId) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
@@ -134,6 +143,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public List<QuestionResponse> generateQuestions(String teacherId, String quizId, AiGenerateRequest request) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
@@ -165,6 +175,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @Cacheable(value = "quizzes", key = "#chapterId")
     public QuizResponse getPublishedQuizByChapter(String learnerId, String chapterId) {
         Quiz quiz = quizRepository.findFirstByChapterIdAndStatus(chapterId, QuizStatus.PUBLISHED)
                 .orElseThrow(() -> new ResourceNotFoundException("Published quiz not found for chapter: " + chapterId));
@@ -189,6 +200,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = {"quizzes", "quiz_results"}, allEntries = true)
     @Transactional
     public QuizSubmissionResponse submitQuiz(String learnerId, String quizId, QuizSubmitRequest request) {
         Quiz quiz = findQuiz(quizId);
@@ -255,6 +267,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @Cacheable(value = "quiz_results", key = "#learnerId + '_' + #quizId")
     public List<QuizSubmissionResponse> getLearnerResults(String learnerId, String quizId) {
         return submissionRepository.findByLearnerIdAndQuizIdOrderBySubmittedAtDesc(learnerId, quizId)
                 .stream()
@@ -285,6 +298,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse validateQuiz(String quizId) {
         Quiz quiz = findQuiz(quizId);
@@ -297,6 +311,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public void deleteInappropriateQuiz(String quizId) {
         quizRepository.delete(findQuiz(quizId));
@@ -305,6 +320,7 @@ public class QuizServiceImpl implements QuizService {
     // --- Admin methods (bypass teacher ownership) ---
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse createQuizByAdmin(QuizCreateRequest request) {
         Quiz quiz = Quiz.builder()
@@ -321,6 +337,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse updateQuizByAdmin(String quizId, QuizUpdateRequest request) {
         Quiz quiz = findQuiz(quizId);
@@ -330,12 +347,14 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public void deleteQuizByAdmin(String quizId) {
         quizRepository.delete(findQuiz(quizId));
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse setChronoByAdmin(String quizId, ChronoRequest request) {
         Quiz quiz = findQuiz(quizId);
@@ -344,6 +363,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuizResponse setBaremeByAdmin(String quizId, BaremeRequest request) {
         Quiz quiz = findQuiz(quizId);
@@ -353,6 +373,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuestionResponse addQuestionByAdmin(String quizId, QuestionRequest request) {
         Quiz quiz = findQuiz(quizId);
@@ -382,6 +403,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public void removeQuestionByAdmin(String quizId, String questionId) {
         Quiz quiz = findQuiz(quizId);
@@ -397,6 +419,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public List<QuestionResponse> generateQuestionsByAdmin(String quizId, AiGenerateRequest request) {
         Quiz quiz = findQuiz(quizId);
@@ -574,6 +597,7 @@ public class QuizServiceImpl implements QuizService {
         return context.length() <= 80 ? context : context.substring(0, 80) + "...";
     }
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuestionResponse updateQuestion(String teacherId, String quizId, String questionId, QuestionRequest request) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
@@ -581,6 +605,7 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
+    @CacheEvict(value = "quizzes", allEntries = true)
     @Transactional
     public QuestionResponse updateQuestionByAdmin(String quizId, String questionId, QuestionRequest request) {
         Quiz quiz = findQuiz(quizId);

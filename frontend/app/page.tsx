@@ -89,6 +89,8 @@ export default function Home() {
       </section>
 
       <footer className="relative z-10 border-t border-white/5 py-6 text-center text-sm text-white/30">
+        <Link href="/faq" className="hover:text-violet-400 transition-colors">FAQ</Link>
+        <span className="mx-3">·</span>
         {t("landing.footer")}
       </footer>
     </main>

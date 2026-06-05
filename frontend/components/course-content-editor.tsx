@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Award,
   Check,
+  CheckCircle2,
   Clock,
   FileText,
   ListChecks,
@@ -18,6 +19,7 @@ import {
   Settings2,
   Sparkles,
   Trash2,
+  Upload,
   Video,
   X,
 } from "lucide-react"
@@ -88,6 +90,9 @@ type LessonDraft = {
   title: string
   durationMin: string
   type: LessonType
+  /** URL from file upload (takes precedence over `url`) */
+  uploadedUrl: string
+  /** Manual/external URL fallback */
   url: string
   content: string
 }
@@ -96,6 +101,7 @@ function ContentTab({ courseId, chapters, refresh, onManageQuiz, scope = "teache
   const [chapterTitle, setChapterTitle] = useState("")
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   // Inline chapter rename
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null)
@@ -185,7 +191,7 @@ function ContentTab({ courseId, chapters, refresh, onManageQuiz, scope = "teache
   }
 
   function openCreateLesson(chapterId: string) {
-    setLessonDraft({ chapterId, title: "", durationMin: "10", type: "VIDEO", url: "", content: "" })
+    setLessonDraft({ chapterId, title: "", durationMin: "10", type: "VIDEO", uploadedUrl: "", url: "", content: "" })
   }
 
   function openEditLesson(chapterId: string, lesson: Lesson) {
@@ -195,6 +201,7 @@ function ContentTab({ courseId, chapters, refresh, onManageQuiz, scope = "teache
       title: lesson.title,
       durationMin: String(lesson.durationMin ?? 10),
       type: (lesson.type as LessonType) ?? "VIDEO",
+      uploadedUrl: "",
       url: lesson.url ?? "",
       content: lesson.content ?? "",
     })
@@ -204,11 +211,12 @@ function ContentTab({ courseId, chapters, refresh, onManageQuiz, scope = "teache
     e.preventDefault()
     if (!lessonDraft) return
     setBusy(true)
+    const finalUrl = lessonDraft.uploadedUrl || lessonDraft.url
     const payload = {
       title: lessonDraft.title,
       durationMin: Number(lessonDraft.durationMin) || 10,
       type: lessonDraft.type,
-      url: lessonDraft.type === "TEXT" ? "" : lessonDraft.url,
+      url: lessonDraft.type === "TEXT" ? "" : finalUrl,
       content: lessonDraft.type === "TEXT" ? lessonDraft.content : "",
     }
     try {
@@ -533,24 +541,84 @@ function ContentTab({ courseId, chapters, refresh, onManageQuiz, scope = "teache
                     />
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="l-url" className="text-xs font-medium text-muted-foreground">
-                      {lessonDraft?.type === "VIDEO" ? "URL de la vidéo" : "URL du document PDF"}
-                    </Label>
-                    <Input
-                      id="l-url"
-                      type="url"
-                      placeholder={
-                        lessonDraft?.type === "VIDEO"
-                          ? "https://example.com/cours.mp4"
-                          : "https://example.com/support.pdf"
-                      }
-                      value={lessonDraft?.url ?? ""}
-                      onChange={(e) => setLessonDraft((f) => f && { ...f, url: e.target.value })}
-                    />
-                    <p className="text-xs text-muted-foreground/70">
-                      Collez le lien de la ressource hébergée (vidéo hébergée ou document PDF en ligne).
-                    </p>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-2">
+                      <Label className="text-xs font-medium text-muted-foreground">
+                        {lessonDraft?.type === "VIDEO" ? "Importer une vidéo" : "Importer un PDF"}
+                      </Label>
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          variant={lessonDraft?.uploadedUrl ? "outline" : "default"}
+                          size="sm"
+                          disabled={uploading}
+                          onClick={() => {
+                            const input = document.createElement("input")
+                            input.type = "file"
+                            input.accept = lessonDraft?.type === "VIDEO" ? "video/*" : ".pdf,application/pdf"
+                            input.onchange = async (e) => {
+                              const file = (e.target as HTMLInputElement).files?.[0]
+                              if (!file) return
+                              if (file.size > 500 * 1024 * 1024) { toast.error("Fichier trop volumineux (max 500 Mo)"); return }
+                              setUploading(true)
+                              try {
+                                const url = lessonDraft?.type === "VIDEO" ? await courseApi.uploadVideo(file, scope) : await courseApi.uploadPdf(file, scope)
+                                setLessonDraft((f) => f && { ...f, uploadedUrl: url })
+                                toast.success("Fichier importé avec succès")
+                              } catch { toast.error("Échec de l'import") }
+                              finally { setUploading(false) }
+                            }
+                            input.click()
+                          }}
+                        >
+                          {uploading ? <Spinner className="size-4" /> : lessonDraft?.uploadedUrl ? <CheckCircle2 className="size-4" /> : <Upload className="size-4" />}
+                          {uploading ? "Importation..." : lessonDraft?.uploadedUrl ? "Fichier importé" : "Choisir un fichier"}
+                        </Button>
+                        {lessonDraft?.uploadedUrl && (
+                          <Button type="button" variant="ghost" size="sm" onClick={() => setLessonDraft((f) => f && { ...f, uploadedUrl: "" })}>
+                            Supprimer
+                          </Button>
+                        )}
+                        {lessonDraft?.uploadedUrl ? (
+                          <span className="flex items-center gap-1 text-xs text-chart-3">
+                            <CheckCircle2 className="size-3" /> Fichier prêt
+                          </span>
+                        ) : null}
+                      </div>
+                      {!lessonDraft?.uploadedUrl && (
+                        <p className="text-xs text-muted-foreground/70">
+                          {lessonDraft?.type === "VIDEO" ? "Formats acceptés : MP4, WebM, OGG (max 500 Mo)" : "Format accepté : PDF (max 500 Mo)"}
+                        </p>
+                      )}
+                    </div>
+                    {!lessonDraft?.uploadedUrl && (
+                      <>
+                        <div className="relative">
+                          <div className="absolute inset-0 flex items-center">
+                            <span className="w-full border-t" />
+                          </div>
+                          <span className="relative flex justify-center text-xs text-muted-foreground/50 bg-background px-2">
+                            ou lien externe
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <Label htmlFor="l-url" className="text-xs font-medium text-muted-foreground">
+                            {lessonDraft?.type === "VIDEO" ? "URL de la vidéo" : "URL du document PDF"}
+                          </Label>
+                          <Input
+                            id="l-url"
+                            type="url"
+                            placeholder={
+                              lessonDraft?.type === "VIDEO"
+                                ? "https://example.com/cours.mp4"
+                                : "https://example.com/support.pdf"
+                            }
+                            value={lessonDraft?.url ?? ""}
+                            onChange={(e) => setLessonDraft((f) => f && { ...f, url: e.target.value })}
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

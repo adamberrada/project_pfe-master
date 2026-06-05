@@ -17,6 +17,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 public class HeaderAuthenticationFilter extends OncePerRequestFilter {
 
+    private final String internalSecret;
+
+    public HeaderAuthenticationFilter(String internalSecret) {
+        this.internalSecret = internalSecret;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -28,8 +34,11 @@ public class HeaderAuthenticationFilter extends OncePerRequestFilter {
 
         String userId = request.getHeader("X-User-Id");
         String role = request.getHeader("X-User-Role");
+        String secret = request.getHeader("X-Internal-Secret");
 
-        if (userId == null || userId.isBlank() || role == null || role.isBlank()) {
+        boolean trustHeaders = secret != null && secret.equals(internalSecret);
+
+        if (!trustHeaders && (userId == null || userId.isBlank() || role == null || role.isBlank())) {
             String authHeader = request.getHeader("Authorization");
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 Map<String, String> claims = parseJwtPayload(authHeader.substring(7));

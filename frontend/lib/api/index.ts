@@ -14,7 +14,7 @@ import {
   normalizeTeacherDashboard,
   toCourseRequestBody,
 } from "./mappers"
-import { clearToken, extractToken, setToken } from "./token"
+import { clearAuthFlag } from "./token"
 import * as mock from "./mock"
 const { persistQuizzes } = mock
 import type {
@@ -32,6 +32,7 @@ import type {
   LearnerDashboard,
   Notification,
   NotificationSettings,
+  PagedResponse,
   PlatformConfig,
   PlatformSummary,
   PomodoroSession,
@@ -108,16 +109,14 @@ function toNotificationSettingRequest(data: NotificationSettings) {
 
 export * from "./types"
 export { ApiError, normalizeUser, request } from "./client"
-export { getToken, clearToken } from "./token"
+export { isLoggedIn, setAuthFlag, clearAuthFlag } from "./token"
 
 /**
- * Spring Boot auth responses may wrap the user as `{ token, user }` or return
- * the user fields at the top level. This normalizes both, persisting the JWT so
- * subsequent requests carry the `Authorization: Bearer` header.
+ * Auth responses may wrap the user in a `{ user: ... }` envelope or return
+ * the user fields at the top level. This normalizes both.
+ * The JWT is set as an HttpOnly cookie by the backend, so we don't manage it here.
  */
 function consumeAuthResponse(payload: User | (Partial<User> & { user?: User })): User {
-  const token = extractToken(payload)
-  if (token) setToken(token)
   const nested = (payload as { user?: User }).user
   return normalizeUser(nested ?? payload)
 }
@@ -140,7 +139,7 @@ export const authApi = {
     try {
       await request<void>("auth", "/api/auth/logout", { method: "POST", mock: undefined })
     } finally {
-      clearToken()
+      clearAuthFlag()
     }
   },
   me: async () => normalizeUser(await request<User>("auth", "/api/auth/me", { mock: undefined })),
@@ -187,7 +186,7 @@ export const userApi = {
 // Endpoints follow the same /api/admin convention as the course/quiz services.
 // Mock fallbacks mutate an in-memory list so the preview reflects each action.
 export const adminUserApi = {
-  list: () => request<User[]>("auth", "/api/admin/users", { mock: mock.mockAdminUsers }),
+  list: (page = 0) => request<PagedResponse<User>>("auth", `/api/admin/users?page=${page}&size=12`, { mock: { content: mock.mockAdminUsers, totalPages: 1, totalElements: mock.mockAdminUsers.length, size: 12, number: 0, first: true, last: true, empty: mock.mockAdminUsers.length === 0 } }),
   create: (data: { name: string; email: string; role: Role; password?: string }) => {
     const created: User = {
       id: `u${Date.now()}`,
@@ -223,14 +222,15 @@ export const adminUserApi = {
 /* ============================ COURSE SERVICE (8082) ============================ */
 export const courseApi = {
   // File uploads
-  uploadThumbnail: async (file: File) => {
+  uploadThumbnail: async (file: File, scope: "teacher" | "admin" = "teacher") => {
     const formData = new FormData()
     formData.append("file", file)
     const user = getStoredUser()
     const headers: Record<string, string> = {}
     if (user?.id) headers["X-User-Id"] = user.id
     if (user?.role) headers["X-User-Role"] = user.role
-    const res = await fetch("/backend/course/api/teacher/courses/upload/thumbnail", {
+    const base = scope === "admin" ? "/backend/course/api/admin" : "/backend/course/api/teacher/courses"
+    const res = await fetch(`${base}/upload/thumbnail`, {
       method: "POST",
       headers,
       body: formData,
@@ -239,14 +239,32 @@ export const courseApi = {
     const json = await res.json()
     return json.data?.url as string
   },
-  uploadVideo: async (file: File) => {
+  uploadVideo: async (file: File, scope: "teacher" | "admin" = "teacher") => {
     const formData = new FormData()
     formData.append("file", file)
     const user = getStoredUser()
     const headers: Record<string, string> = {}
     if (user?.id) headers["X-User-Id"] = user.id
     if (user?.role) headers["X-User-Role"] = user.role
-    const res = await fetch("/backend/course/api/teacher/courses/upload/video", {
+    const base = scope === "admin" ? "/backend/course/api/admin" : "/backend/course/api/teacher/courses"
+    const res = await fetch(`${base}/upload/video`, {
+      method: "POST",
+      headers,
+      body: formData,
+    })
+    if (!res.ok) throw new Error("Upload failed")
+    const json = await res.json()
+    return json.data?.url as string
+  },
+  uploadPdf: async (file: File, scope: "teacher" | "admin" = "teacher") => {
+    const formData = new FormData()
+    formData.append("file", file)
+    const user = getStoredUser()
+    const headers: Record<string, string> = {}
+    if (user?.id) headers["X-User-Id"] = user.id
+    if (user?.role) headers["X-User-Role"] = user.role
+    const base = scope === "admin" ? "/backend/course/api/admin" : "/backend/course/api/teacher/courses"
+    const res = await fetch(`${base}/upload/pdf`, {
       method: "POST",
       headers,
       body: formData,
@@ -257,8 +275,8 @@ export const courseApi = {
   },
 
   // Public
-  listPublicCourses: async () =>
-    normalizeCourses(await request<Course[]>("course", "/api/public/courses", { mock: mock.mockCourses.filter((c) => c.status === "PUBLISHED") })),
+  listPublicCourses: async (page = 0) =>
+    request<PagedResponse<Course>>("course", `/api/public/courses?page=${page}&size=12`, { mock: { content: mock.mockCourses.filter((c) => c.status === "PUBLISHED"), totalPages: 1, totalElements: 0, size: 12, number: 0, first: true, last: true, empty: false } }).then((r) => ({ ...r, content: normalizeCourses(r.content) })),
   searchPublicCourses: async (params?: {
     keyword?: string
     tag?: string
@@ -268,6 +286,7 @@ export const courseApi = {
     minPrice?: number
     maxPrice?: number
     sortBy?: string
+    page?: number
   }) => {
     const search = new URLSearchParams()
     if (params?.keyword) search.set("keyword", params.keyword)
@@ -278,15 +297,16 @@ export const courseApi = {
     if (params?.minPrice != null) search.set("minPrice", String(params.minPrice))
     if (params?.maxPrice != null) search.set("maxPrice", String(params.maxPrice))
     if (params?.sortBy) search.set("sortBy", params.sortBy)
+    search.set("page", String(params?.page ?? 0))
+    search.set("size", "12")
     const qs = search.toString()
-    return normalizeCourses(
-      await request<Course[]>("course", `/api/public/courses${qs ? `?${qs}` : ""}`, {
-        mock: mock.mockCourses.filter((c) => c.status === "PUBLISHED"),
-      }),
-    )
+    return request<PagedResponse<Course>>("course", `/api/public/courses${qs ? `?${qs}` : ""}`, {
+      mock: { content: mock.mockCourses.filter((c) => c.status === "PUBLISHED"), totalPages: 1, totalElements: 0, size: 12, number: 0, first: true, last: true, empty: false },
+    }).then((r) => ({ ...r, content: normalizeCourses(r.content) }))
   },
   getRecommendedCourses: async () =>
     normalizeCourses(await request<Course[]>("course", "/api/public/courses/recommended", { mock: mock.mockCourses.filter((c) => c.status === "PUBLISHED").slice(0, 6) })),
+  searchCourses: (q: string) => request<Course[]>("course", `/api/public/courses/search?q=${encodeURIComponent(q)}`, { mock: [] }),
   searchSuggestions: async (q: string) =>
     request<string[]>("course", `/api/public/courses/suggestions?q=${encodeURIComponent(q)}`, { mock: [] }),
   getCourseReviews: async (courseId: string) =>
@@ -320,9 +340,11 @@ export const courseApi = {
     normalizeSubCategories(await request<SubCategory[]>("course", "/api/public/sub-categories", { mock: mock.mockSubCategories })),
 
   // Learner
-  listEnrolledCourses: async () => {
-    const courses = normalizeCourses(await request<Course[]>("course", "/api/learner/courses", { mock: mock.mockCourses.filter((c) => c.enrolled) }))
-    return courses.map((c) => ({ ...c, enrolled: true }))
+  listEnrolledCourses: async (page = 0) => {
+    return request<PagedResponse<Course>>("course", `/api/learner/courses?page=${page}&size=12`, { mock: { content: mock.mockCourses.filter((c) => c.enrolled), totalPages: 1, totalElements: 0, size: 12, number: 0, first: true, last: true, empty: false } }).then((r) => ({
+      ...r,
+      content: normalizeCourses(r.content).map((c) => ({ ...c, enrolled: true })),
+    }))
   },
   enroll: (courseId: string) => {
     const c = mock.mockCourses.find((x) => x.id === courseId)
@@ -342,6 +364,8 @@ export const courseApi = {
     return request<void>("course", `/api/learner/courses/${courseId}/enrollment`, { method: "DELETE", mock: undefined })
   },
   completeLesson: (lessonId: string) => request<void>("course", `/api/learner/lessons/${lessonId}/complete`, { method: "POST", mock: undefined }),
+  getLessonProgress: async (courseId: string) =>
+    request<{ lessonId: string; completed: boolean; completedAt: string | null }[]>("course", `/api/learner/courses/${courseId}/lessons/progress`, { mock: [] }),
   favorite: (courseId: string) => {
     const c = mock.mockCourses.find((x) => x.id === courseId)
     if (c) c.favorite = !c.favorite
@@ -349,6 +373,28 @@ export const courseApi = {
   },
   review: (courseId: string, data: { rating: number; comment: string }) =>
     request<void>("course", `/api/learner/courses/${courseId}/reviews`, { method: "POST", body: data, mock: undefined }),
+  updateReview: (courseId: string, reviewId: string, data: { rating: number; comment: string }) =>
+    request<void>("course", `/api/learner/courses/${courseId}/reviews/${reviewId}`, { method: "PUT", body: data, mock: undefined }),
+  deleteReview: (courseId: string, reviewId: string) =>
+    request<void>("course", `/api/learner/courses/${courseId}/reviews/${reviewId}`, { method: "DELETE", mock: undefined }),
+  getReviewAverage: (courseId: string) =>
+    request<number>("course", `/api/public/courses/${courseId}/reviews/average`, { mock: 0 }),
+  downloadCertificate: async (courseId: string) => {
+    const user = getStoredUser()
+    const headers: Record<string, string> = {}
+    if (user?.id) headers["X-User-Id"] = user.id
+    if (user?.role) headers["X-User-Role"] = user.role
+    if (user?.name) headers["X-User-Name"] = user.name
+    const res = await fetch(`/backend/course/api/learner/courses/${courseId}/certificate`, { headers })
+    if (!res.ok) throw new Error("Certificate not available")
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `certificate-${courseId}.pdf`
+    a.click()
+    URL.revokeObjectURL(url)
+  },
 
   // Teacher
   createCourse: async (data: Partial<Course>) => {
@@ -387,7 +433,7 @@ export const courseApi = {
     })
     return normalizeCourse(result)
   },
-  listTeacherCourses: async () => {
+  listTeacherCourses: async (page = 0) => {
     const stored = getStoredUser()
     const teacherId = stored?.id ?? ""
     let filtered = mock.mockCourses.filter((c) => c.teacherId === teacherId)
@@ -397,7 +443,7 @@ export const courseApi = {
       filtered = mock.mockCourses.filter((c) => c.teacher === stored.name)
     }
 
-    return normalizeCourses(await request<Course[]>("course", "/api/teacher/courses", { mock: filtered }))
+    return request<PagedResponse<Course>>("course", `/api/teacher/courses?page=${page}&size=12`, { mock: { content: filtered, totalPages: 1, totalElements: filtered.length, size: 12, number: 0, first: true, last: true, empty: filtered.length === 0 } }).then((r) => ({ ...r, content: normalizeCourses(r.content) }))
   },
   updateCourse: async (courseId: string, data: Partial<Course>) => {
     const target = mock.mockCourses.find((c) => c.id === courseId)
@@ -467,7 +513,14 @@ export const courseApi = {
     }),
 
   // Admin
-  listAdminCourses: async () => normalizeCourses(await request<Course[]>("course", "/api/admin/courses", { mock: mock.mockCourses })),
+  listAdminCourses: async (page = 0, keyword?: string, tag?: string) => {
+    const params = new URLSearchParams()
+    params.set("page", String(page))
+    params.set("size", "12")
+    if (keyword) params.set("keyword", keyword)
+    if (tag) params.set("tag", tag)
+    return request<PagedResponse<Course>>("course", `/api/admin/courses?${params}`, { mock: { content: mock.mockCourses, totalPages: 1, totalElements: mock.mockCourses.length, size: 12, number: 0, first: true, last: true, empty: mock.mockCourses.length === 0 } }).then((r) => ({ ...r, content: normalizeCourses(r.content) }))
+  },
   adminCreateChapter: (courseId: string, data: { title: string }) =>
     request<void>("course", `/api/admin/courses/${courseId}/chapters`, { method: "POST", body: { ...data, orderIndex: 0 }, mock: undefined }),
   adminUpdateChapter: (courseId: string, chapterId: string, data: { title: string }) =>
@@ -931,7 +984,7 @@ export const analyticsApi = {
         mock: undefined,
       }),
     ])
-    const enrolled = courses.status === "fulfilled" ? courses.value : []
+    const enrolled = courses.status === "fulfilled" ? (courses.value.content ?? courses.value) : []
     const analytics = raw.status === "fulfilled" ? normalizeLearnerDashboard(raw.value) : null
 
     const completed = enrolled.filter((c) => c.progress != null && c.progress >= 100).length
@@ -1003,6 +1056,12 @@ export const analyticsApi = {
 
   learnerAchievements: () =>
     request<AchievementItem[]>("analytics", "/api/analytics/learner/achievements", { mock: undefined }),
+}
+
+/* ============================ AI SERVICE (backend/ai) ============================ */
+export const aiApi = {
+  explain: (data: { question: string; correctAnswer: string; userAnswer: string; options: string[] }) =>
+    request<{ explanation: string }>("ai", "/api/internal/ai/explain", { method: "POST", body: data }),
 }
 
 /* ======================== ACTIVITY HEATMAP & SCORE HISTORY ======================== */

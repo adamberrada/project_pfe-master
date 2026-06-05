@@ -29,8 +29,9 @@ public class WebSecurityConfig {
     private List<String> allowedOrigins;
 
     @Bean
-    public HeaderAuthenticationFilter headerAuthenticationFilter() {
-        return new HeaderAuthenticationFilter();
+    public HeaderAuthenticationFilter headerAuthenticationFilter(
+            @Value("${internal.secret:}") String internalSecret) {
+        return new HeaderAuthenticationFilter(internalSecret);
     }
 
     @Bean

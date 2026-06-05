@@ -10,6 +10,10 @@ import com.anouar.elearning.auth.repository.UserRepository;
 import com.anouar.elearning.auth.util.RoleMapper;
 import com.anouar.elearning.auth.util.UserMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -117,6 +121,10 @@ public class UserService {
         return userRepository.findAll().stream().map(UserMapper::toResponse).toList();
     }
 
+    public Page<UserResponse> listAllUsers(Pageable pageable) {
+        return userRepository.findAll(pageable).map(UserMapper::toResponse);
+    }
+
     @Transactional
     public UserResponse createUser(AdminCreateUserRequest request) {
         if (userRepository.findByEmail(request.getEmail()).isPresent()) {
@@ -140,6 +148,14 @@ public class UserService {
         return UserMapper.toResponse(userRepository.save(user));
     }
 
+    @Cacheable(value = "users", key = "#id")
+    public UserResponse getUserById(String id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        return UserMapper.toResponse(user);
+    }
+
+    @CacheEvict(value = "users", key = "#id")
     public UserResponse updateUser(String id, AdminUpdateUserRequest request) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -158,6 +174,7 @@ public class UserService {
         return UserMapper.toResponse(userRepository.save(user));
     }
 
+    @CacheEvict(value = "users", key = "#id")
     @Transactional
     public void deleteUser(String id) {
         if (!userRepository.existsById(id)) {
@@ -166,6 +183,7 @@ public class UserService {
         userRepository.deleteById(id);
     }
 
+    @CacheEvict(value = "users", key = "#id")
     @Transactional
     public void validateTeacher(String id) {
         User user = userRepository.findById(id)

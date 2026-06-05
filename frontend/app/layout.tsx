@@ -5,6 +5,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { AuthProvider } from '@/components/auth-provider'
 import { ApiSWRProvider } from '@/components/api-swr-provider'
 import { ThemeProvider } from '@/components/theme-provider'
+import { LanguageProvider } from '@/components/language-provider'
 import { AIAssistant } from '@/components/ai-assistant'
 import { PomodoroProvider } from '@/components/pomodoro-context'
 import './globals.css'
@@ -25,12 +26,14 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="fr" suppressHydrationWarning>
+    <html lang="fr" suppressHydrationWarning dir="ltr">
       <body className="font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <AuthProvider>
             <ApiSWRProvider>
-              <PomodoroProvider>{children}</PomodoroProvider>
+              <LanguageProvider>
+                <PomodoroProvider>{children}</PomodoroProvider>
+              </LanguageProvider>
             </ApiSWRProvider>
           </AuthProvider>
           <Toaster richColors position="top-right" />

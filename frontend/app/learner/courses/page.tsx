@@ -8,9 +8,11 @@ import { CourseCard } from "@/components/course-card"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { useAuth } from "@/components/auth-provider"
 
 export default function MyCoursesPage() {
-  const { data, isLoading } = useSWR("learner-courses", () => courseApi.listEnrolledCourses())
+  const { user } = useAuth()
+  const { data, isLoading } = useSWR(["learner-courses", user?.id], () => courseApi.listEnrolledCourses())
 
   return (
     <div>

@@ -5,7 +5,7 @@ import useSWR from "swr"
 import { toast } from "sonner"
 import { FileText, HelpCircle, ImageIcon, Plus, Settings, Trash2, Upload } from "lucide-react"
 import { platformApi, type LegalType, type PlatformConfig } from "@/lib/api"
-import { getMaintenance, setMaintenance } from "@/lib/maintenance"
+import { setMaintenance } from "@/lib/maintenance"
 import { getBranding, setBrandingLogo, setBrandingName } from "@/lib/branding"
 import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -110,10 +110,11 @@ export default function AdminPlatformPage() {
     toast.success("Logo supprimé")
   }
 
-  // Reflect the persisted maintenance flag once the config has loaded.
+  // Sync local state from backend config (source of truth).
   useEffect(() => {
     if (config.data && !localConfig) {
-      setLocalConfig({ ...config.data, maintenanceMode: getMaintenance() })
+      setMaintenance(config.data.maintenanceMode)
+      setLocalConfig(config.data)
     }
   }, [config.data, localConfig])
 

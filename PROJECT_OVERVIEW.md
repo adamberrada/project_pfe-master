@@ -79,6 +79,25 @@ Uses Next.js App Router. All API calls go through Next.js rewrites (`next.config
 - `admin/notification-broadcast.tsx` — Admin notification broadcasting
 - `ui/` — ~30 Radix-based primitives (button, card, dialog, tabs, etc.)
 
+#### i18n / Internationalization
+- **Library**: `react-i18next` + `i18next`
+- **Languages**: French (default), English, Arabic (RTL)
+- **Translation files**: `frontend/lib/i18n/locales/{fr,en,ar}.json` (~200 keys each covering nav, dashboards, profile, auth, games, common)
+- **LanguageProvider** (`frontend/components/language-provider.tsx`): syncs i18n language with `AuthProvider.user.language`, sets `<html lang>` and `dir` (RTL for Arabic)
+- **Coverage**: Landing, login, register, all nav layouts, dashboard-shell, learner/teacher/admin dashboards, all profile pages, games hub, chess components
+
+#### Activity Tracking
+- **ActivityHeatmap** (`activity-views.tsx`): GitHub-style 12-month CSS grid heatmap showing daily lessons + quiz submissions (course + quiz data merged)
+- **WorkCalendar** (`activity-views.tsx`): Traditional month-view calendar with activity intensity dots, prev/next navigation, today highlight, today's activity summary
+- Data sources: `activityApi.{learner,teacher,admin}Heatmap()` and `activityApi.{learner,teacher,admin}QuizHeatmap()` from course/quiz services
+- Heatmap shown on learner dashboard (Activity tab), teacher dashboard, admin dashboard, and all profile pages
+
+#### Games
+- **Games hub** (`/learner/games`): Card grid with Chess (vs AI 1000 ELO or local 2-player), Memory, Tic-Tac-Toe, 2048 (latter 3 coming soon)
+- **Chess AI** (`chess-ai.tsx`): Uses `chess.js` with minimax + alpha-beta pruning (depth 3), Unicode piece symbols, legal move highlighting
+- **Chess local 2-player** (`chess-game.tsx`): Same-device multiplayer, capture tracking, piece promotion dialog, flip board button
+- **Chess rating system**: ~1000 ELO equivalent AI strength
+
 #### Default Users (created by DataInitializer in auth-service)
 | Email | Password | Role |
 |-------|----------|------|
@@ -253,7 +272,7 @@ Uses Next.js App Router. All API calls go through Next.js rewrites (`next.config
 ---
 
 ### 5. Analytics-Service (`localhost:8085`)
-- **DB**: H2 in-memory (NOT MySQL, unlike all other services)
+- **DB**: MySQL `elearning_db` (tables: activity_events, weekly_activity_logs)
 
 **Endpoints:**
 - `GET /api/analytics/learner/dashboard` — Learner dashboard data
@@ -324,4 +343,4 @@ Each service has `elearning.cors.allowed-origins` with:
 1. **MySQL permissions**: `C:\ProgramData\MySQL\MySQL Server 8.0\Data\` needs `icacls` grant for `mysqld` to start. Workaround: run `mysqld --console --datadir="C:\ProgramData\MySQL\MySQL Server 8.0\Data"` from Administrator terminal.
 2. **AI service**: Requires `OPENAI_API_KEY` env var. Without it, the chat returns "Le service IA n'est pas configure" instead of 503.
 3. **Mock fallback**: Disabled by default (`NEXT_PUBLIC_USE_MOCK=true` to re-enable).
-4. **Analytics-service**: Uses H2 instead of MySQL (unlike all other services).
+4. **Analytics-service**: Was H2 in-memory — **migrated to MySQL** for persistent real-time tracking.

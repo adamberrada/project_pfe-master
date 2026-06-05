@@ -23,4 +23,8 @@ public interface QuizRepository extends JpaRepository<Quiz, String> {
     List<Quiz> findByChapterId(String chapterId);
 
     Optional<Quiz> findByChapterIdAndCreatedBy(String chapterId, String createdBy);
+
+    Optional<Quiz> findByChapterIdAndCourseIdAndCreatedBy(String chapterId, String courseId, String createdBy);
+
+    List<Quiz> findByChapterIdAndCourseId(String chapterId, String courseId);
 }

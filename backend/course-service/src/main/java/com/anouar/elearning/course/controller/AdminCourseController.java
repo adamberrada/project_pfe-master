@@ -1,6 +1,7 @@
 package com.anouar.elearning.course.controller;
 
 import com.anouar.elearning.course.dto.*;
+import com.anouar.elearning.course.repository.CourseEnrollmentRepository;
 import com.anouar.elearning.course.security.SecurityUtils;
 import com.anouar.elearning.course.service.CategoryService;
 import com.anouar.elearning.course.service.CourseService;
@@ -25,6 +26,7 @@ public class AdminCourseController {
     private final CourseService courseService;
     private final CategoryService categoryService;
     private final FileStorageService fileStorageService;
+    private final CourseEnrollmentRepository courseEnrollmentRepository;
 
     @GetMapping("/courses")
     public ResponseEntity<ApiResponse<List<CourseResponse>>> listCourses(
@@ -40,6 +42,12 @@ public class AdminCourseController {
     @GetMapping("/courses/stats")
     public ResponseEntity<ApiResponse<CourseStatsResponse>> getCourseStats() {
         return ResponseEntity.ok(ApiResponse.success("Course stats retrieved successfully!", courseService.getCourseStats()));
+    }
+
+    @GetMapping("/courses/active-learners")
+    public ResponseEntity<ApiResponse<PlatformStatsResponse>> getActiveLearners() {
+        long count = courseEnrollmentRepository.countDistinctActiveLearners();
+        return ResponseEntity.ok(ApiResponse.success("Active learners count retrieved!", new PlatformStatsResponse(count)));
     }
 
     @GetMapping("/courses/{courseId}")

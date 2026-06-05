@@ -40,7 +40,9 @@ public class ContactMessageService {
                 .message(request.message())
                 .status(ContactStatus.PENDING)
                 .build();
-        return toDto(contactMessageRepository.save(message));
+        ContactMessageDTO dto = toDto(contactMessageRepository.save(message));
+        notifyAdminsNewContactMessage(request.senderName(), request.subject());
+        return dto;
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +103,42 @@ public class ContactMessageService {
             log.error("Failed to look up user by email {}: {}", email, e.getMessage());
             return null;
         }
+    }
+
+    private void notifyAdminsNewContactMessage(String senderName, String subject) {
+        try {
+            List<String> adminIds = lookupAdminUserIds();
+            for (String adminId : adminIds) {
+                sendNotification(adminId, "Nouveau message de contact",
+                        senderName + " a envoyé un message : \"" + subject + "\"");
+            }
+        } catch (Exception e) {
+            log.error("Failed to notify admins about new contact message: {}", e.getMessage());
+        }
+    }
+
+    private List<String> lookupAdminUserIds() {
+        try {
+            Map<String, Object> response = authServiceRestClient.get()
+                    .uri("/api/internal/users/by-role?role=ADMIN")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+
+            if (response != null && Boolean.TRUE.equals(response.get("success"))) {
+                Object rawData = response.get("data");
+                if (rawData instanceof List<?> list) {
+                    return list.stream()
+                            .filter(obj -> obj instanceof Map)
+                            .map(obj -> (Map<?, ?>) obj)
+                            .map(m -> String.valueOf(m.get("id")))
+                            .filter(id -> id != null && !id.isBlank() && !"null".equals(id))
+                            .toList();
+                }
+            }
+        } catch (Exception e) {
+            log.error("Failed to fetch admin user IDs: {}", e.getMessage());
+        }
+        return List.of();
     }
 
     private void sendNotification(String recipientId, String subject, String replyMessage) {

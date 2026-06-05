@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import useSWR from "swr"
+import { useAuth } from "@/components/auth-provider"
 import { Sparkles } from "lucide-react"
 import { courseApi, analyticsApi, quizApi, type Quiz } from "@/lib/api"
 import { PageHeader } from "@/components/page-header"
@@ -25,7 +26,8 @@ function failTone(rate: number) {
 }
 
 export default function TeacherAnalyticsPage() {
-  const { data: courses } = useSWR("teacher-courses", () => courseApi.listTeacherCourses())
+  const { user } = useAuth()
+  const { data: courses } = useSWR(["teacher-courses", user?.id], () => courseApi.listTeacherCourses())
   const [courseId, setCourseId] = useState<string>("")
   const selectedCourse = courseId || courses?.[0]?.id || ""
 

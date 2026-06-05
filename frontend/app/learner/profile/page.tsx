@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { BadgeCheck, Camera, Globe, KeyRound, Languages, Link2, Mail, Phone, ShieldCheck, Smartphone, Trash2, UserRound, Key } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { Activity, BadgeCheck, Camera, Globe, KeyRound, Languages, Link2, Mail, Phone, ShieldCheck, Smartphone, Trash2, UserRound, Key } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
-import { userApi } from "@/lib/api"
+import { userApi, activityApi } from "@/lib/api"
+import { ActivityHeatmap, ScoreHistoryChart, ScoreDistributionChart } from "@/components/activity-views"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -36,6 +38,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import "@/lib/i18n"
 
 const LANGUAGES = [
   { value: "fr", label: "Français" },
@@ -47,6 +50,7 @@ type VerifyKind = "email" | "phone" | null
 
 export default function LearnerProfilePage() {
   const { user, updateUser, logout } = useAuth()
+  const { t } = useTranslation()
   const router = useRouter()
 
   // Profile fields
@@ -77,6 +81,12 @@ export default function LearnerProfilePage() {
 
   const [busy, setBusy] = useState(false)
 
+  // Activity data
+  const [courseHeatmap, setCourseHeatmap] = useState<Awaited<ReturnType<typeof activityApi.learnerHeatmap>> | undefined>(undefined)
+  const [quizHeatmap, setQuizHeatmap] = useState<Awaited<ReturnType<typeof activityApi.learnerQuizHeatmap>> | undefined>(undefined)
+  const [scoreHistory, setScoreHistory] = useState<Awaited<ReturnType<typeof activityApi.scoreHistory>> | undefined>(undefined)
+  const [activityLoading, setActivityLoading] = useState(true)
+
   useEffect(() => {
     if (user) {
       setName(user.name)
@@ -90,6 +100,24 @@ export default function LearnerProfilePage() {
       setSocialTwitter(user.socials?.twitter ?? "")
       setSocialGithub(user.socials?.github ?? "")
     }
+  }, [user])
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const [course, quiz, scores] = await Promise.allSettled([
+          activityApi.learnerHeatmap(),
+          activityApi.learnerQuizHeatmap(),
+          activityApi.scoreHistory(),
+        ])
+        if (course.status === "fulfilled") setCourseHeatmap(course.value)
+        if (quiz.status === "fulfilled") setQuizHeatmap(quiz.value)
+        if (scores.status === "fulfilled") setScoreHistory(scores.value)
+      } finally {
+        setActivityLoading(false)
+      }
+    }
+    if (user) load()
   }, [user])
 
   if (!user) {
@@ -106,11 +134,11 @@ export default function LearnerProfilePage() {
     const file = e.target.files?.[0]
     if (!file) return
     if (!file.type.startsWith("image/")) {
-      toast.error("Veuillez choisir un fichier image")
+      toast.error(t("profile.avatarError"))
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast.error("L'image ne doit pas dépasser 2 Mo")
+      toast.error(t("profile.avatarSizeError"))
       return
     }
     const reader = new FileReader()
@@ -124,9 +152,10 @@ export default function LearnerProfilePage() {
     try {
       const updated = await userApi.updateProfile({ name, email, phone, bio, avatarUrl })
       updateUser(updated)
-      toast.success("Profil mis à jour")
-    } catch {
-      toast.error("Mise à jour impossible")
+      toast.success(t("profile.profileSaved"))
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("profile.profileSaveError")
+      toast.error(msg)
     } finally {
       setBusy(false)
     }
@@ -135,22 +164,22 @@ export default function LearnerProfilePage() {
   async function changePassword(e: React.FormEvent) {
     e.preventDefault()
     if (newPassword.length < 6) {
-      toast.error("Le mot de passe doit faire au moins 6 caractères")
+      toast.error(t("profile.passwordTooShort"))
       return
     }
     if (newPassword !== confirmPassword) {
-      toast.error("Les mots de passe ne correspondent pas")
+      toast.error(t("profile.passwordMismatch"))
       return
     }
     setBusy(true)
     try {
       await userApi.changePassword({ currentPassword, newPassword })
-      toast.success("Mot de passe modifié")
+      toast.success(t("profile.passwordChanged"))
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
     } catch {
-      toast.error("Modification impossible")
+      toast.error(t("profile.passwordChangeError"))
     } finally {
       setBusy(false)
     }
@@ -163,7 +192,7 @@ export default function LearnerProfilePage() {
         await userApi.requestEmailVerification()
       } else {
         if (!phone) {
-          toast.error("Ajoutez d'abord un numéro de téléphone dans votre profil")
+          toast.error(t("profile.noPhone"))
           setBusy(false)
           return
         }
@@ -171,9 +200,9 @@ export default function LearnerProfilePage() {
       }
       setCode("")
       setVerifyKind(kind)
-      toast.success(kind === "email" ? "Code envoyé par e-mail" : "Code envoyé par SMS")
+      toast.success(kind === "email" ? t("profile.codeSentEmail") : t("profile.codeSentSms"))
     } catch {
-      toast.error("Envoi du code impossible")
+      toast.error(t("profile.codeSentError"))
     } finally {
       setBusy(false)
     }
@@ -181,7 +210,7 @@ export default function LearnerProfilePage() {
 
   async function confirmVerification() {
     if (code.trim().length < 4) {
-      toast.error("Saisissez le code reçu")
+      toast.error(t("profile.codeInvalid"))
       return
     }
     setBusy(true)
@@ -189,11 +218,11 @@ export default function LearnerProfilePage() {
       const updated =
         verifyKind === "email" ? await userApi.verifyEmail(code) : await userApi.verifyPhone(code)
       updateUser(updated)
-      toast.success(verifyKind === "email" ? "E-mail vérifié" : "Téléphone vérifié")
+      toast.success(verifyKind === "email" ? t("profile.emailVerified") : t("profile.phoneVerified"))
       setVerifyKind(null)
       setCode("")
     } catch {
-      toast.error("Code incorrect")
+      toast.error(t("profile.codeIncorrect"))
     } finally {
       setBusy(false)
     }
@@ -204,9 +233,9 @@ export default function LearnerProfilePage() {
     try {
       const updated = await userApi.setLanguage(language)
       updateUser(updated)
-      toast.success("Langue enregistrée")
+      toast.success(t("profile.languageSaved"))
     } catch {
-      toast.error("Action impossible")
+      toast.error(t("profile.socialError"))
     } finally {
       setBusy(false)
     }
@@ -222,9 +251,9 @@ export default function LearnerProfilePage() {
         github: socialGithub || undefined,
       })
       updateUser(updated)
-      toast.success("Réseaux mis à jour")
+      toast.success(t("profile.socialSaved"))
     } catch {
-      toast.error("Mise à jour impossible")
+      toast.error(t("profile.socialError"))
     } finally {
       setBusy(false)
     }
@@ -234,34 +263,35 @@ export default function LearnerProfilePage() {
     setBusy(true)
     try {
       await userApi.deleteAccount()
-      toast.success("Compte supprimé")
+      toast.success(t("profile.accountDeleted"))
       await logout()
       router.replace("/login")
     } catch {
-      toast.error("Suppression impossible")
+      toast.error(t("profile.accountDeleteError"))
       setBusy(false)
     }
   }
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Profil & paramètres" description="Consultez et paramétrez votre profil, votre sécurité et vos préférences." />
+      <PageHeader title={t("profile.title")} description={t("profile.description")} />
 
       <Tabs defaultValue="profile">
         <TabsList className="flex-wrap">
-          <TabsTrigger value="profile"><UserRound className="size-4" /> Profil</TabsTrigger>
-          <TabsTrigger value="social"><Link2 className="size-4" /> Réseaux</TabsTrigger>
-          <TabsTrigger value="security"><KeyRound className="size-4" /> Sécurité</TabsTrigger>
-          <TabsTrigger value="preferences"><Languages className="size-4" /> Langue</TabsTrigger>
-          <TabsTrigger value="account"><Trash2 className="size-4" /> Compte</TabsTrigger>
+          <TabsTrigger value="profile"><UserRound className="size-4" /> {t("profile.profileTab")}</TabsTrigger>
+          <TabsTrigger value="social"><Link2 className="size-4" /> {t("profile.socialTab")}</TabsTrigger>
+          <TabsTrigger value="security"><KeyRound className="size-4" /> {t("profile.securityTab")}</TabsTrigger>
+          <TabsTrigger value="preferences"><Languages className="size-4" /> {t("profile.languageTab")}</TabsTrigger>
+          <TabsTrigger value="account"><Trash2 className="size-4" /> {t("profile.accountTab")}</TabsTrigger>
+          <TabsTrigger value="activity"><Activity className="size-4" /> {t("profile.activityTab")}</TabsTrigger>
         </TabsList>
 
         {/* Consulter & paramétrer profil */}
         <TabsContent value="profile" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Informations personnelles</CardTitle>
-              <CardDescription>Consultez et modifiez vos informations de profil.</CardDescription>
+              <CardTitle>{t("profile.personalInfo")}</CardTitle>
+              <CardDescription>{t("profile.personalInfoDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={saveProfile} className="flex flex-col gap-4">
@@ -270,7 +300,7 @@ export default function LearnerProfilePage() {
                     type="button"
                     onClick={() => avatarInputRef.current?.click()}
                     className="group relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    aria-label="Changer la photo de profil"
+                    aria-label={t("profile.changePhotoAria")}
                   >
                     <Avatar className="size-16">
                       {avatarUrl ? <AvatarImage src={avatarUrl || "/placeholder.svg"} alt={user.name} /> : null}
@@ -283,44 +313,44 @@ export default function LearnerProfilePage() {
                   <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={onAvatarChange} />
                   <div>
                     <p className="font-medium">{user.name}</p>
-                    <p className="text-sm text-muted-foreground">Apprenant</p>
+                    <p className="text-sm text-muted-foreground">{t("shell.learner")}</p>
                     <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => avatarInputRef.current?.click()}>
-                      <Camera className="size-4" /> Changer la photo
+                      <Camera className="size-4" /> {t("profile.changePhoto")}
                     </Button>
                   </div>
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="name">Nom complet</Label>
+                  <Label htmlFor="name">{t("profile.fullName")}</Label>
                   <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="email" className="flex items-center gap-2">
-                    Adresse e-mail
+                    {t("profile.email")}
                     {user.emailVerified ? (
-                      <Badge variant="secondary" className="gap-1"><BadgeCheck className="size-3" /> Vérifié</Badge>
+                      <Badge variant="secondary" className="gap-1"><BadgeCheck className="size-3" /> {t("profile.verified")}</Badge>
                     ) : (
-                      <Badge variant="outline">Non vérifié</Badge>
+                      <Badge variant="outline">{t("profile.notVerified")}</Badge>
                     )}
                   </Label>
                   <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="phone" className="flex items-center gap-2">
-                    Téléphone
+                    {t("profile.phone")}
                     {user.phoneVerified ? (
-                      <Badge variant="secondary" className="gap-1"><BadgeCheck className="size-3" /> Vérifié</Badge>
+                      <Badge variant="secondary" className="gap-1"><BadgeCheck className="size-3" /> {t("profile.verified")}</Badge>
                     ) : (
-                      <Badge variant="outline">Non vérifié</Badge>
+                      <Badge variant="outline">{t("profile.notVerified")}</Badge>
                     )}
                   </Label>
-                  <Input id="phone" type="tel" placeholder="+212 6 00 00 00 00" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                  <Input id="phone" type="tel" placeholder={t("profile.phonePlaceholder")} value={phone} onChange={(e) => setPhone(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="bio">Biographie</Label>
-                  <Textarea id="bio" rows={4} placeholder="Parlez un peu de vous..." value={bio} onChange={(e) => setBio(e.target.value)} />
+                  <Label htmlFor="bio">{t("profile.bio")}</Label>
+                  <Textarea id="bio" rows={4} placeholder={t("profile.bioPlaceholder")} value={bio} onChange={(e) => setBio(e.target.value)} />
                 </div>
                 <Button type="submit" className="self-start" disabled={busy}>
-                  {busy && <Spinner className="size-4" />} Enregistrer
+                  {busy && <Spinner className="size-4" />} {t("common.save")}
                 </Button>
               </form>
             </CardContent>
@@ -331,29 +361,29 @@ export default function LearnerProfilePage() {
         <TabsContent value="social" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Réseaux sociaux</CardTitle>
-              <CardDescription>Ajoutez vos liens professionnels pour les partager sur votre profil.</CardDescription>
+              <CardTitle>{t("profile.socialLinks")}</CardTitle>
+              <CardDescription>{t("profile.socialDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={(e) => { e.preventDefault(); saveSocials() }} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="website">Site web</Label>
-                  <Input id="website" type="url" placeholder="https://votresite.com" value={socialWebsite} onChange={(e) => setSocialWebsite(e.target.value)} />
+                  <Label htmlFor="website">{t("profile.website")}</Label>
+                  <Input id="website" type="url" placeholder={t("profile.websitePlaceholder")} value={socialWebsite} onChange={(e) => setSocialWebsite(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="linkedin">LinkedIn</Label>
-                  <Input id="linkedin" type="url" placeholder="https://linkedin.com/in/votreprofil" value={socialLinkedin} onChange={(e) => setSocialLinkedin(e.target.value)} />
+                  <Label htmlFor="linkedin">{t("profile.linkedin")}</Label>
+                  <Input id="linkedin" type="url" placeholder={t("profile.linkedinPlaceholder")} value={socialLinkedin} onChange={(e) => setSocialLinkedin(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="twitter">Twitter / X</Label>
-                  <Input id="twitter" type="url" placeholder="https://twitter.com/votrecompte" value={socialTwitter} onChange={(e) => setSocialTwitter(e.target.value)} />
+                  <Label htmlFor="twitter">{t("profile.twitter")}</Label>
+                  <Input id="twitter" type="url" placeholder={t("profile.twitterPlaceholder")} value={socialTwitter} onChange={(e) => setSocialTwitter(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="github">GitHub</Label>
-                  <Input id="github" type="url" placeholder="https://github.com/votrecompte" value={socialGithub} onChange={(e) => setSocialGithub(e.target.value)} />
+                  <Label htmlFor="github">{t("profile.github")}</Label>
+                  <Input id="github" type="url" placeholder={t("profile.githubPlaceholder")} value={socialGithub} onChange={(e) => setSocialGithub(e.target.value)} />
                 </div>
                 <Button type="submit" className="self-start" disabled={busy}>
-                  {busy && <Spinner className="size-4" />} Enregistrer
+                  {busy && <Spinner className="size-4" />} {t("common.save")}
                 </Button>
               </form>
             </CardContent>
@@ -364,25 +394,25 @@ export default function LearnerProfilePage() {
         <TabsContent value="security" className="mt-4 flex flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle>Mot de passe</CardTitle>
-              <CardDescription>Choisissez un mot de passe robuste d&apos;au moins 6 caractères.</CardDescription>
+              <CardTitle>{t("profile.password")}</CardTitle>
+              <CardDescription>{t("profile.passwordDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={changePassword} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="current">Mot de passe actuel</Label>
+                  <Label htmlFor="current">{t("profile.currentPassword")}</Label>
                   <Input id="current" type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="new">Nouveau mot de passe</Label>
+                  <Label htmlFor="new">{t("profile.newPassword")}</Label>
                   <Input id="new" type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="confirm">Confirmer le mot de passe</Label>
+                  <Label htmlFor="confirm">{t("profile.confirmPassword")}</Label>
                   <Input id="confirm" type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
                 </div>
                 <Button type="submit" className="self-start" disabled={busy}>
-                  {busy && <Spinner className="size-4" />} Changer le mot de passe
+                  {busy && <Spinner className="size-4" />} {t("profile.changePassword")}
                 </Button>
               </form>
             </CardContent>
@@ -390,8 +420,8 @@ export default function LearnerProfilePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /> Vérifications</CardTitle>
-              <CardDescription>Sécurisez votre compte en vérifiant votre e-mail et votre téléphone.</CardDescription>
+              <CardTitle className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /> {t("profile.verifications")}</CardTitle>
+              <CardDescription>{t("profile.verificationsDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
@@ -400,15 +430,15 @@ export default function LearnerProfilePage() {
                     <Mail className="size-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">Adresse e-mail</p>
+                    <p className="truncate text-sm font-medium">{t("profile.verifyEmail")}</p>
                     <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                   </div>
                 </div>
                 {user.emailVerified ? (
-                  <Badge variant="secondary" className="shrink-0 gap-1"><BadgeCheck className="size-3" /> Vérifié</Badge>
+                  <Badge variant="secondary" className="shrink-0 gap-1"><BadgeCheck className="size-3" /> {t("profile.verified")}</Badge>
                 ) : (
                   <Button size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => startVerification("email")}>
-                    Vérifier
+                    {t("profile.verify")}
                   </Button>
                 )}
               </div>
@@ -419,15 +449,15 @@ export default function LearnerProfilePage() {
                     <Phone className="size-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">Téléphone</p>
-                    <p className="truncate text-xs text-muted-foreground">{phone || "Aucun numéro renseigné"}</p>
+                    <p className="truncate text-sm font-medium">{t("profile.verifyPhone")}</p>
+                    <p className="truncate text-xs text-muted-foreground">{phone || t("profile.noPhone")}</p>
                   </div>
                 </div>
                 {user.phoneVerified ? (
-                  <Badge variant="secondary" className="shrink-0 gap-1"><BadgeCheck className="size-3" /> Vérifié</Badge>
+                  <Badge variant="secondary" className="shrink-0 gap-1"><BadgeCheck className="size-3" /> {t("profile.verified")}</Badge>
                 ) : (
                   <Button size="sm" variant="outline" className="shrink-0" disabled={busy} onClick={() => startVerification("phone")}>
-                    Vérifier
+                    {t("profile.verify")}
                   </Button>
                 )}
               </div>
@@ -439,18 +469,15 @@ export default function LearnerProfilePage() {
         <TabsContent value="preferences" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Langue de l&apos;interface</CardTitle>
-              <CardDescription>Consultez et changez la langue d&apos;affichage de la plateforme.</CardDescription>
+              <CardTitle>{t("profile.interfaceLanguage")}</CardTitle>
+              <CardDescription>{t("profile.languageDesc")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
-                Langue actuelle :{" "}
-                <span className="font-medium text-foreground">
-                  {LANGUAGES.find((l) => l.value === (user.language ?? "fr"))?.label}
-                </span>
+                {t("profile.currentLanguage", { language: LANGUAGES.find((l) => l.value === (user.language ?? "fr"))?.label })}
               </p>
               <div className="flex flex-col gap-2 sm:max-w-xs">
-                <Label htmlFor="language" className="flex items-center gap-2"><Globe className="size-4" /> Choisir une langue</Label>
+                <Label htmlFor="language" className="flex items-center gap-2"><Globe className="size-4" /> {t("profile.chooseLanguage")}</Label>
                 <Select value={language} onValueChange={setLanguage}>
                   <SelectTrigger id="language">
                     <SelectValue />
@@ -463,7 +490,7 @@ export default function LearnerProfilePage() {
                 </Select>
               </div>
               <Button className="self-start" disabled={busy} onClick={saveLanguage}>
-                {busy && <Spinner className="size-4" />} Enregistrer
+                {busy && <Spinner className="size-4" />} {t("common.save")}
               </Button>
             </CardContent>
           </Card>
@@ -473,33 +500,39 @@ export default function LearnerProfilePage() {
         <TabsContent value="account" className="mt-4">
           <Card className="border-destructive/40">
             <CardHeader>
-              <CardTitle className="text-destructive">Supprimer le compte</CardTitle>
-              <CardDescription>Cette action est irréversible. Toutes vos données seront définitivement effacées.</CardDescription>
+              <CardTitle className="text-destructive">{t("profile.deleteAccount")}</CardTitle>
+              <CardDescription>{t("profile.deleteAccountDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button variant="destructive" disabled={busy}>
-                    <Trash2 className="size-4" /> Supprimer mon compte
+                    <Trash2 className="size-4" /> {t("profile.deleteMyAccount")}
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Êtes-vous sûr ?</AlertDialogTitle>
+                    <AlertDialogTitle>{t("profile.deleteConfirmTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
-                      Votre compte, vos inscriptions et votre progression seront supprimés définitivement. Cette action ne peut pas être annulée.
+                      {t("profile.deleteConfirmDesc")}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Annuler</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
                     <AlertDialogAction onClick={deleteAccount} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                      Supprimer définitivement
+                      {t("profile.deletePermanent")}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
             </CardContent>
           </Card>
+        </TabsContent>
+        {/* Activité : heatmap + progression */}
+        <TabsContent value="activity" className="mt-4 space-y-6">
+          <ActivityHeatmap courseHeatmap={courseHeatmap} quizHeatmap={quizHeatmap} loading={activityLoading} />
+          <ScoreHistoryChart data={scoreHistory} loading={activityLoading} />
+          <ScoreDistributionChart data={scoreHistory} loading={activityLoading} />
         </TabsContent>
       </Tabs>
 
@@ -509,20 +542,20 @@ export default function LearnerProfilePage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {verifyKind === "email" ? <Mail className="size-5 text-primary" /> : <Smartphone className="size-5 text-primary" />}
-              {verifyKind === "email" ? "Vérifier l'e-mail" : "Vérifier le téléphone"}
+              {verifyKind === "email" ? t("profile.verifyEmailTitle") : t("profile.verifyPhoneTitle")}
             </DialogTitle>
             <DialogDescription>
               {verifyKind === "email"
-                ? `Saisissez le code à 6 chiffres envoyé à ${user.email}.`
-                : `Saisissez le code à 6 chiffres envoyé par SMS au ${phone}.`}
+                ? t("profile.verifyEmailDesc", { email: user.email })
+                : t("profile.verifyPhoneDesc", { phone })}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="verify-code">Code de vérification</Label>
+            <Label htmlFor="verify-code">{t("profile.verificationCode")}</Label>
             <Input
               id="verify-code"
               inputMode="numeric"
-              placeholder="123456"
+              placeholder={t("profile.codePlaceholder")}
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
@@ -532,13 +565,13 @@ export default function LearnerProfilePage() {
               onClick={() => verifyKind && startVerification(verifyKind)}
               disabled={busy}
             >
-              Renvoyer le code
+              {t("profile.resendCode")}
             </button>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setVerifyKind(null)}>Annuler</Button>
+            <Button variant="outline" onClick={() => setVerifyKind(null)}>{t("common.cancel")}</Button>
             <Button onClick={confirmVerification} disabled={busy}>
-              {busy && <Spinner className="size-4" />} Confirmer
+              {busy && <Spinner className="size-4" />} {t("common.confirm")}
             </Button>
           </DialogFooter>
         </DialogContent>

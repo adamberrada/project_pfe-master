@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
+import { useTranslation } from "react-i18next"
 import {
   type LucideIcon,
   Bell,
@@ -13,30 +14,27 @@ import {
   PanelLeftOpen,
 } from "lucide-react"
 import { useAuth } from "@/components/auth-provider"
-import { notificationApi, type Role } from "@/lib/api"
-import { getMaintenance, MAINTENANCE_EVENT } from "@/lib/maintenance"
+import { notificationApi, request, type Role } from "@/lib/api"
+import { getMaintenance, MAINTENANCE_EVENT, setMaintenance } from "@/lib/maintenance"
 import { getBranding, BRANDING_EVENT, type Branding } from "@/lib/branding"
 import { MaintenanceScreen } from "@/components/maintenance-screen"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { ThemeSelector } from "@/components/theme-selector"
 import { FloatingPomodoro } from "@/components/floating-pomodoro"
+import { QrCodeButton } from "@/components/qr-code"
+import { SidebarParticles } from "@/components/sidebar-particles"
+import "@/lib/i18n"
 
 export interface NavItem {
   label: string
   href: string
   icon: LucideIcon
-}
-
-const roleLabels: Record<Role, string> = {
-  LEARNER: "Apprenant",
-  TEACHER: "Enseignant",
-  ADMIN: "Administrateur",
 }
 
 export function DashboardShell({
@@ -49,6 +47,7 @@ export function DashboardShell({
   children: ReactNode
 }) {
   const { user, loading, logout } = useAuth()
+  const { t } = useTranslation()
   const router = useRouter()
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -56,6 +55,12 @@ export function DashboardShell({
   const [unread, setUnread] = useState(0)
   const [maintenance, setMaintenanceState] = useState(false)
   const [branding, setBrandingState] = useState<Branding>({ logo: null, name: null })
+
+  const roleLabels: Record<Role, string> = {
+    LEARNER: t("shell.learner"),
+    TEACHER: t("shell.teacher"),
+    ADMIN: t("shell.admin"),
+  }
 
   useEffect(() => {
     if (!loading && (!user || user.role !== role)) {
@@ -77,6 +82,20 @@ export function DashboardShell({
   useEffect(() => {
     const sync = () => setMaintenanceState(getMaintenance())
     sync()
+
+    async function verifyWithBackend() {
+      try {
+        const res = await request<{ maintenanceMode: boolean }>("platform", "/api/public/platform/maintenance", { mock: null })
+        if (res && !res.maintenanceMode) {
+          setMaintenance(false)
+          setMaintenanceState(false)
+        }
+      } catch {
+        // backend unreachable — rely on localStorage
+      }
+    }
+    verifyWithBackend()
+
     window.addEventListener(MAINTENANCE_EVENT, sync)
     window.addEventListener("storage", sync)
     return () => {
@@ -147,7 +166,7 @@ export function DashboardShell({
         {sidebarOpen && (
           <div className="min-w-0 leading-tight transition-opacity duration-200">
             <p className="truncate text-sm font-semibold text-sidebar-foreground">
-              {branding.name || "EduPlatform"}
+              {branding.name || t("common.appName")}
             </p>
             <p className="truncate text-xs text-sidebar-foreground/60">{roleLabels[role]}</p>
           </div>
@@ -194,6 +213,7 @@ export function DashboardShell({
       <div className={cn("border-t border-sidebar-border p-3", !sidebarOpen && "flex flex-col items-center gap-2")}>
         <div className={cn("flex items-center gap-3 rounded-md px-2 py-2", !sidebarOpen && "justify-center px-0")}>
           <Avatar className="size-8 shrink-0">
+            <AvatarImage src={user.avatarUrl || "/placeholder.svg"} alt={user.name} />
             <AvatarFallback className="bg-sidebar-accent text-xs text-sidebar-accent-foreground">
               {user.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
             </AvatarFallback>
@@ -217,7 +237,7 @@ export function DashboardShell({
           }}
         >
           <LogOut className="size-4 shrink-0" />
-          {sidebarOpen && <span>Déconnexion</span>}
+          {sidebarOpen && <span>{t("shell.logout")}</span>}
         </Button>
       </div>
     </div>
@@ -233,14 +253,20 @@ export function DashboardShell({
           sidebarWidth,
         )}
       >
-        {SidebarContent}
+        <div className="relative h-full overflow-hidden">
+          <SidebarParticles />
+          {SidebarContent}
+        </div>
       </aside>
 
       {/* Mobile sidebar */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="w-64 border-0 bg-sidebar p-0">
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
-          {SidebarContent}
+          <SheetTitle className="sr-only">{t("nav.navigation")}</SheetTitle>
+          <div className="relative h-full overflow-hidden">
+            <SidebarParticles />
+            {SidebarContent}
+          </div>
         </SheetContent>
       </Sheet>
 
@@ -261,7 +287,7 @@ export function DashboardShell({
               size="icon"
               className="lg:hidden"
               onClick={() => setMobileOpen(true)}
-              aria-label="Menu"
+              aria-label={t("shell.menu")}
             >
               <Menu className="size-5" />
             </Button>
@@ -272,7 +298,7 @@ export function DashboardShell({
               size="icon"
               className="hidden lg:inline-flex"
               onClick={() => setSidebarOpen((v) => !v)}
-              aria-label={sidebarOpen ? "Réduire le menu" : "Agrandir le menu"}
+              aria-label={sidebarOpen ? t("shell.collapseMenu") : t("shell.expandMenu")}
             >
               {sidebarOpen ? <PanelLeftClose className="size-5" /> : <PanelLeftOpen className="size-5" />}
             </Button>
@@ -281,8 +307,9 @@ export function DashboardShell({
           <div className="flex items-center gap-2">
             <FloatingPomodoro />
             <ThemeSelector />
+            <QrCodeButton />
             <Link href={notificationsHref} className="relative">
-              <Button variant="ghost" size="icon" aria-label="Notifications">
+              <Button variant="ghost" size="icon" aria-label={t("nav.notifications")}>
                 <Bell className="size-5" />
               </Button>
               {unread > 0 && (

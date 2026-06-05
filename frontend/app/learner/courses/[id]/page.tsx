@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useParams } from "next/navigation"
 import useSWR, { mutate } from "swr"
+import { useAuth } from "@/components/auth-provider"
 import {
   BookOpen,
   Clock,
@@ -30,6 +31,7 @@ const levelLabels = { BEGINNER: "Débutant", INTERMEDIATE: "Intermédiaire", ADV
 
 export default function LearnerCourseDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const { user } = useAuth()
   const { data: course, error, isLoading } = useSWR(["course", id], () => courseApi.getPublicCourse(id))
   const { data: progressData } = useSWR(
     id ? ["course-progress", id] : null,
@@ -73,7 +75,7 @@ export default function LearnerCourseDetailPage() {
         toast.success("Inscription réussie")
       }
       refresh()
-      mutate("learner-courses", courseApi.listEnrolledCourses())
+      mutate(["learner-courses", user?.id], courseApi.listEnrolledCourses())
       mutate("public-courses", courseApi.listPublicCourses())
       mutate("learner-dashboard", analyticsApi.learnerDashboard())
     } catch {

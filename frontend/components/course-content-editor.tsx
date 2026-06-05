@@ -55,6 +55,11 @@ export function CourseContentEditor({
   const [tab, setTab] = useState("content")
   const [quizChapterId, setQuizChapterId] = useState<string>("")
 
+  useEffect(() => {
+    setQuizChapterId("")
+    setTab("content")
+  }, [courseId])
+
   function manageQuizForChapter(chapterId: string) {
     setQuizChapterId(chapterId)
     setTab("quizzes")
@@ -576,12 +581,16 @@ function QuizzesTab({ courseId, chapters, initialChapterId, scope = "teacher" }:
     if (initialChapterId) setChapterId(initialChapterId)
   }, [initialChapterId])
 
+  useEffect(() => {
+    setChapterId(initialChapterId || chapters[0]?.id || "")
+  }, [courseId, chapters])
+
   const activeChapter = chapterId || chapters[0]?.id || ""
   const { data: quizzes, mutate } = useSWR(activeChapter ? ["chapter-quizzes", activeChapter, scope] : null, () => {
     if (scope === "admin") {
-      return quizApi.getAdminChapterQuizzes(activeChapter)
+      return quizApi.getAdminChapterQuizzes(activeChapter, courseId)
     }
-    return quizApi.getTeacherChapterQuizzes(activeChapter).then((q) => (q ? [q] : []))
+      return quizApi.getTeacherChapterQuizzes(activeChapter, courseId).then((q) => (q ? [q] : []))
   })
   const { data: analytics } = useSWR(["quiz-analytics", courseId, scope], () =>
     scope === "admin" ? quizApi.adminGetCourseAnalytics(courseId) : quizApi.getCourseAnalytics(courseId),
@@ -589,6 +598,7 @@ function QuizzesTab({ courseId, chapters, initialChapterId, scope = "teacher" }:
   const [title, setTitle] = useState("")
   const [aiTopics, setAiTopics] = useState<Record<string, string>>({})
   const [aiCounts, setAiCounts] = useState<Record<string, string>>({})
+  const [aiDifficulties, setAiDifficulties] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
   // Settings dialog (chrono + barème)
@@ -629,15 +639,17 @@ function QuizzesTab({ courseId, chapters, initialChapterId, scope = "teacher" }:
     try {
       const topic = aiTopics[quizId] ?? "Général"
       const count = Number(aiCounts[quizId]) || 5
+      const difficulty = aiDifficulties[quizId] ?? "MOYEN"
       if (scope === "admin") {
-        await quizApi.adminAiGenerate(quizId, { topic, count })
+        await quizApi.adminAiGenerate(quizId, { topic, count, difficulty })
       } else {
-        await quizApi.aiGenerate(quizId, { topic, count })
+        await quizApi.aiGenerate(quizId, { topic, count, difficulty })
       }
       toast.success("Questions générées par IA")
       mutate()
-    } catch {
-      toast.error("Génération impossible")
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Génération impossible"
+      toast.error(msg)
     }
   }
 
@@ -703,8 +715,8 @@ function QuizzesTab({ courseId, chapters, initialChapterId, scope = "teacher" }:
     try {
       const chapterQuizzes =
         scope === "admin"
-          ? await quizApi.getAdminChapterQuizzes(quiz.chapterId || activeChapter)
-          : await quizApi.getTeacherChapterQuizzes(quiz.chapterId || activeChapter).then((q) => (q ? [q] : []))
+          ? await quizApi.getAdminChapterQuizzes(quiz.chapterId || activeChapter, courseId)
+          : await quizApi.getTeacherChapterQuizzes(quiz.chapterId || activeChapter, courseId).then((q) => (q ? [q] : []))
       const freshQuiz = chapterQuizzes.find((item) => item.id === quiz.id)
 
       if (!freshQuiz) {
@@ -937,6 +949,21 @@ function QuizzesTab({ courseId, chapters, initialChapterId, scope = "teacher" }:
                     onChange={(e) => setAiCounts((prev) => ({ ...prev, [quiz.id]: e.target.value }))}
                     className="h-9 border-border/60"
                   />
+                </div>
+                <div className="w-28">
+                  <Label htmlFor={`ai-diff-${quiz.id}`} className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Difficulté
+                  </Label>
+                  <select
+                    id={`ai-diff-${quiz.id}`}
+                    value={aiDifficulties[quiz.id] ?? "MOYEN"}
+                    onChange={(e) => setAiDifficulties((prev) => ({ ...prev, [quiz.id]: e.target.value }))}
+                    className="flex h-9 w-full rounded-md border border-border/60 bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    <option value="FACILE">Facile</option>
+                    <option value="MOYEN">Moyen</option>
+                    <option value="DIFFICILE">Difficile</option>
+                  </select>
                 </div>
                 <Button
                   size="sm"

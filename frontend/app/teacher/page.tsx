@@ -1,8 +1,10 @@
 "use client"
 
 import useSWR from "swr"
+import { useTranslation } from "react-i18next"
 import { BookOpen, Star, Users, Percent, MessageSquare } from "lucide-react"
-import { analyticsApi, type TeacherDashboard } from "@/lib/api"
+import { analyticsApi, activityApi, type TeacherDashboard } from "@/lib/api"
+import { ActivityHeatmap, WorkCalendar } from "@/components/activity-views"
 import { DashboardGate } from "@/components/dashboard-gate"
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
@@ -11,12 +13,14 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Area, AreaChart, CartesianGrid, XAxis } from "recharts"
+import "@/lib/i18n"
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })
 }
 
 export default function TeacherDashboardPage() {
+  const { t } = useTranslation()
   const { data, isLoading, error, mutate } = useSWR("teacher-dashboard", () => analyticsApi.teacherDashboard())
 
   return (
@@ -27,23 +31,39 @@ export default function TeacherDashboardPage() {
 }
 
 function TeacherDashboardContent({ data }: { data: TeacherDashboard }) {
+  const { t } = useTranslation()
   const totalRatings = data.ratingBreakdown.reduce((sum, r) => sum + r.count, 0)
+  const { data: courseHeatmap } = useSWR("teacher-course-heatmap", () => activityApi.teacherHeatmap())
+  const { data: quizHeatmap } = useSWR("teacher-quiz-heatmap", () => activityApi.teacherQuizHeatmap())
 
   return (
     <div>
-      <PageHeader title="Tableau de bord" description="Vue d'ensemble de vos cours et étudiants." />
+      <PageHeader title={t("teacherDashboard.title")} description={t("teacherDashboard.description")} />
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <ActivityHeatmap
+          courseHeatmap={courseHeatmap}
+          quizHeatmap={quizHeatmap}
+          loading={!courseHeatmap && !quizHeatmap}
+        />
+        <WorkCalendar
+          courseHeatmap={courseHeatmap}
+          quizHeatmap={quizHeatmap}
+          loading={!courseHeatmap && !quizHeatmap}
+        />
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Cours créés" value={data.totalCourses} icon={BookOpen} />
-        <StatCard label="Étudiants" value={data.totalStudents.toLocaleString()} icon={Users} />
-        <StatCard label="Note moyenne" value={data.avgRating.toFixed(1)} icon={Star} />
-        <StatCard label="Taux de complétion" value={`${data.completionRate}%`} icon={Percent} />
+        <StatCard label={t("teacherDashboard.coursesCreated")} value={data.totalCourses} icon={BookOpen} />
+        <StatCard label={t("teacherDashboard.students")} value={data.totalStudents.toLocaleString()} icon={Users} />
+        <StatCard label={t("teacherDashboard.avgRating")} value={data.avgRating.toFixed(1)} icon={Star} />
+        <StatCard label={t("teacherDashboard.completionRate")} value={`${data.completionRate}%`} icon={Percent} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-base">Tendance des inscriptions</CardTitle>
+            <CardTitle className="text-base">{t("teacherDashboard.enrollmentTrend")}</CardTitle>
           </CardHeader>
           <CardContent>
             <ChartContainer config={{ enrollments: { label: "Inscriptions", color: "var(--chart-1)" } }} className="h-64 w-full">
@@ -59,7 +79,7 @@ function TeacherDashboardContent({ data }: { data: TeacherDashboard }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Répartition des notes</CardTitle>
+            <CardTitle className="text-base">{t("teacherDashboard.ratingDistribution")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 pt-2">
             {data.ratingBreakdown.map((r) => (
@@ -79,7 +99,7 @@ function TeacherDashboardContent({ data }: { data: TeacherDashboard }) {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Meilleurs cours</CardTitle>
+            <CardTitle className="text-base">{t("teacherDashboard.topCourses")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {data.topCourses.map((c) => (
@@ -95,14 +115,14 @@ function TeacherDashboardContent({ data }: { data: TeacherDashboard }) {
             ))}
             <div className="mt-1 flex items-center gap-2 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
               <MessageSquare className="size-4 text-primary" />
-              {data.pendingReviews} avis en attente de réponse
+              {t("teacherDashboard.pendingReviews", { count: data.pendingReviews })}
             </div>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Inscriptions récentes</CardTitle>
+            <CardTitle className="text-base">{t("teacherDashboard.recentEnrollments")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {data.recentEnrollments.map((e) => (

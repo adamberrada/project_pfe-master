@@ -30,6 +30,7 @@ public class UserService {
     private final Map<String, String> pendingEmailCodes = new ConcurrentHashMap<>();
     private final Map<String, String> pendingPhoneCodes = new ConcurrentHashMap<>();
 
+    @Transactional
     public UserResponse updateProfile(String email, UpdateProfileRequest request) {
         User user = findByEmail(email);
         if (request.getName() != null) {

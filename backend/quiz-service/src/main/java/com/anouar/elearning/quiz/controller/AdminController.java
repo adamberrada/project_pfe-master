@@ -1,6 +1,7 @@
 package com.anouar.elearning.quiz.controller;
 
 import com.anouar.elearning.quiz.dto.*;
+import com.anouar.elearning.quiz.repository.QuizSubmissionRepository;
 import com.anouar.elearning.quiz.service.QuizService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,13 @@ import java.util.List;
 public class AdminController {
 
     private final QuizService quizService;
+    private final QuizSubmissionRepository quizSubmissionRepository;
+
+    @GetMapping("/total-xp")
+    public ResponseEntity<ApiResponse<TotalXpResponse>> getTotalXp() {
+        long total = quizSubmissionRepository.totalXpSum();
+        return ResponseEntity.ok(ApiResponse.success("Total XP retrieved!", new TotalXpResponse(total)));
+    }
 
     @GetMapping("/global-results")
     public ResponseEntity<ApiResponse<GlobalResultsResponse>> getGlobalResults() {
@@ -128,10 +136,12 @@ public class AdminController {
     }
 
     @GetMapping("/chapter/{chapterId}")
-    public ResponseEntity<ApiResponse<List<QuizResponse>>> getQuizzesByChapter(@PathVariable String chapterId) {
+    public ResponseEntity<ApiResponse<List<QuizResponse>>> getQuizzesByChapter(
+            @PathVariable String chapterId,
+            @RequestParam(required = false) String courseId) {
         return ResponseEntity.ok(ApiResponse.success(
                 "Quizzes retrieved successfully!",
-                quizService.getAdminQuizzesByChapter(chapterId)
+                quizService.getAdminQuizzesByChapter(chapterId, courseId)
         ));
     }
 }

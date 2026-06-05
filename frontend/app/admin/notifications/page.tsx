@@ -28,7 +28,7 @@ export default function AdminNotificationsPage() {
           <NotificationBroadcast />
         </TabsContent>
         <TabsContent value="inbox">
-          <NotificationsView />
+          <NotificationsView showPreferences={false} />
         </TabsContent>
       </Tabs>
     </div>

@@ -25,6 +25,12 @@ public class NotificationSetting {
     @Column(nullable = false)
     private boolean enableInApp;
 
+    @Column(nullable = false)
+    private boolean courseUpdates;
+
+    @Column(nullable = false)
+    private boolean quizReminders;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ChannelType channelType;

@@ -85,7 +85,9 @@ public class CourseService {
         course.setTags(request.getTags() == null ? new HashSet<>() : request.getTags());
         course.setThumbnailUrl(newThumbnail);
 
-        return mapper.toCourseResponse(courseRepository.save(course));
+        courseRepository.save(course);
+        notificationService.notifyInstructorCourseUpdated(instructorId, course.getTitle());
+        return mapper.toCourseResponse(course);
     }
 
     @Transactional

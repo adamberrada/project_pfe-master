@@ -17,18 +17,31 @@ interface Message {
 
 export function AIAssistant() {
   const [open, setOpen] = useState(false)
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content:
-        "Bonjour ! Je suis votre assistant IA EduPlatform.\n\nJe peux vous aider avec vos cours, expliquer des concepts, ou vous guider dans l'application. Posez-moi une question !",
-      timestamp: Date.now(),
-    },
-  ])
+  const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
   const [loading, setLoading] = useState(false)
   const [available, setAvailable] = useState<boolean>(true)
+
+  /* Check auth from localStorage */
+  const storedUser = typeof window !== "undefined"
+    ? JSON.parse(window.localStorage.getItem("edu_user") || "{}")
+    : null
+  const isLoggedIn = !!storedUser?.id
+
+  useEffect(() => {
+    if (!open) return
+    if (messages.length > 0) return
+    setMessages([
+      {
+        id: "welcome",
+        role: "assistant",
+        content: isLoggedIn
+          ? "Bonjour ! Je suis votre assistant IA EduPlatform.\n\nJe peux vous aider avec vos cours, expliquer des concepts, ou vous guider dans l'application. Posez-moi une question !"
+          : "Bonjour ! Connectez-vous pour profiter de l'assistant IA EduPlatform.\n\nUne fois connecte, je pourrai vous aider avec vos cours, expliquer des concepts, ou vous guider dans l'application.",
+        timestamp: Date.now(),
+      },
+    ])
+  }, [open, isLoggedIn, messages.length])
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -47,6 +60,27 @@ export function AIAssistant() {
   const sendMessage = async () => {
     const text = input.trim()
     if (!text || loading) return
+
+    if (!isLoggedIn) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `u${Date.now()}`,
+          role: "user",
+          content: text,
+          timestamp: Date.now(),
+        },
+        {
+          id: `login${Date.now()}`,
+          role: "assistant",
+          content:
+            "Veuillez vous connecter d'abord pour utiliser l'assistant IA.\n\n➡️ [Cliquez ici pour vous connecter](/login)",
+          timestamp: Date.now(),
+        },
+      ])
+      setInput("")
+      return
+    }
 
     if (available === false) {
       setMessages((prev) => [
@@ -86,9 +120,6 @@ export function AIAssistant() {
         .filter((m) => m.id !== "welcome")
         .map((m) => ({ role: m.role, content: m.content }))
 
-      const storedUser = typeof window !== "undefined"
-        ? JSON.parse(window.localStorage.getItem("edu_user") || "{}")
-        : null
       const headers: Record<string, string> = { "Content-Type": "application/json" }
       if (storedUser?.id) headers["X-User-Id"] = storedUser.id
       if (storedUser?.role) headers["X-User-Role"] = storedUser.role
@@ -230,7 +261,24 @@ export function AIAssistant() {
                       : "bg-white/10 text-gray-200 rounded-bl-md",
                   )}
                 >
-                  <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+                  <div className="whitespace-pre-wrap break-words">
+                    {msg.content.split(/(\[[^\]]+\]\([^)]+\))/g).map((part, i) => {
+                      const m = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+                      if (m) {
+                        const href = m[2].startsWith("/") ? m[2] : m[2]
+                        return (
+                          <a
+                            key={i}
+                            href={href}
+                            className="text-violet-400 underline hover:text-violet-300"
+                          >
+                            {m[1]}
+                          </a>
+                        )
+                      }
+                      return <span key={i}>{part}</span>
+                    })}
+                  </div>
                 </div>
                 {msg.role === "user" && (
                   <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-gray-700">

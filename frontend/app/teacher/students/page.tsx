@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import useSWR from "swr"
+import { useAuth } from "@/components/auth-provider"
 import { Award, CheckCircle2, Search, TrendingUp, Users, XCircle } from "lucide-react"
 import { analyticsApi, courseApi, type CourseStudent } from "@/lib/api"
 import { PageHeader } from "@/components/page-header"
@@ -42,7 +43,8 @@ function scoreTone(score: number) {
 }
 
 export default function TeacherStudentsPage() {
-  const { data: courses } = useSWR("teacher-courses", () => courseApi.listTeacherCourses())
+  const { user } = useAuth()
+  const { data: courses } = useSWR(["teacher-courses", user?.id], () => courseApi.listTeacherCourses())
   const [courseId, setCourseId] = useState<string>("")
   const selected = courseId || courses?.[0]?.id || ""
 

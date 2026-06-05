@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Camera, Globe, KeyRound, Languages, Trash2, UserRound } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { Activity, Camera, Globe, KeyRound, Languages, Trash2, UserRound } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
-import { userApi } from "@/lib/api"
+import { userApi, activityApi } from "@/lib/api"
+import { ActivityHeatmap } from "@/components/activity-views"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -27,6 +29,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import "@/lib/i18n"
 
 const LANGUAGES = [
   { value: "fr", label: "Français" },
@@ -36,6 +39,7 @@ const LANGUAGES = [
 
 export default function AdminProfilePage() {
   const { user, updateUser, logout } = useAuth()
+  const { t } = useTranslation()
   const router = useRouter()
 
   const [name, setName] = useState("")
@@ -51,6 +55,11 @@ export default function AdminProfilePage() {
   const [language, setLanguage] = useState("fr")
   const [busy, setBusy] = useState(false)
 
+  // Activity data
+  const [courseHeatmap, setCourseHeatmap] = useState<Awaited<ReturnType<typeof activityApi.adminHeatmap>> | undefined>(undefined)
+  const [quizHeatmap, setQuizHeatmap] = useState<Awaited<ReturnType<typeof activityApi.adminQuizHeatmap>> | undefined>(undefined)
+  const [activityLoading, setActivityLoading] = useState(true)
+
   useEffect(() => {
     if (user) {
       setName(user.name)
@@ -59,6 +68,22 @@ export default function AdminProfilePage() {
       setAvatarUrl(user.avatarUrl)
       setLanguage(user.language ?? "fr")
     }
+  }, [user])
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const [course, quiz] = await Promise.allSettled([
+          activityApi.adminHeatmap(),
+          activityApi.adminQuizHeatmap(),
+        ])
+        if (course.status === "fulfilled") setCourseHeatmap(course.value)
+        if (quiz.status === "fulfilled") setQuizHeatmap(quiz.value)
+      } finally {
+        setActivityLoading(false)
+      }
+    }
+    if (user) load()
   }, [user])
 
   if (!user) {
@@ -75,11 +100,11 @@ export default function AdminProfilePage() {
     const file = e.target.files?.[0]
     if (!file) return
     if (!file.type.startsWith("image/")) {
-      toast.error("Veuillez choisir un fichier image")
+      toast.error(t("profile.avatarError"))
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast.error("L'image ne doit pas dépasser 2 Mo")
+      toast.error(t("profile.avatarSizeError"))
       return
     }
     const reader = new FileReader()
@@ -93,9 +118,10 @@ export default function AdminProfilePage() {
     try {
       const updated = await userApi.updateProfile({ name, email, bio, avatarUrl })
       updateUser(updated)
-      toast.success("Profil mis à jour")
-    } catch {
-      toast.error("Mise à jour impossible")
+      toast.success(t("profile.profileSaved"))
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t("profile.profileSaveError")
+      toast.error(msg)
     } finally {
       setBusy(false)
     }
@@ -104,22 +130,22 @@ export default function AdminProfilePage() {
   async function changePassword(e: React.FormEvent) {
     e.preventDefault()
     if (newPassword.length < 6) {
-      toast.error("Le mot de passe doit faire au moins 6 caractères")
+      toast.error(t("profile.passwordTooShort"))
       return
     }
     if (newPassword !== confirmPassword) {
-      toast.error("Les mots de passe ne correspondent pas")
+      toast.error(t("profile.passwordMismatch"))
       return
     }
     setBusy(true)
     try {
       await userApi.changePassword({ currentPassword, newPassword })
-      toast.success("Mot de passe modifié")
+      toast.success(t("profile.passwordChanged"))
       setCurrentPassword("")
       setNewPassword("")
       setConfirmPassword("")
     } catch {
-      toast.error("Modification impossible")
+      toast.error(t("profile.passwordChangeError"))
     } finally {
       setBusy(false)
     }
@@ -130,9 +156,9 @@ export default function AdminProfilePage() {
     try {
       const updated = await userApi.setLanguage(language)
       updateUser(updated)
-      toast.success("Langue enregistrée")
+      toast.success(t("profile.languageSaved"))
     } catch {
-      toast.error("Action impossible")
+      toast.error(t("profile.socialError"))
     } finally {
       setBusy(false)
     }
@@ -142,33 +168,34 @@ export default function AdminProfilePage() {
     setBusy(true)
     try {
       await userApi.deleteAccount()
-      toast.success("Compte supprimé")
+      toast.success(t("profile.accountDeleted"))
       await logout()
       router.replace("/login")
     } catch {
-      toast.error("Suppression impossible")
+      toast.error(t("profile.accountDeleteError"))
       setBusy(false)
     }
   }
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Profil administrateur" description="Gérez vos informations, votre sécurité et vos préférences." />
+      <PageHeader title={t("profile.titleAdmin")} description={t("profile.descriptionAdmin")} />
 
       <Tabs defaultValue="profile">
         <TabsList className="flex-wrap">
-          <TabsTrigger value="profile"><UserRound className="size-4" /> Profil</TabsTrigger>
-          <TabsTrigger value="security"><KeyRound className="size-4" /> Sécurité</TabsTrigger>
-          <TabsTrigger value="preferences"><Languages className="size-4" /> Préférences</TabsTrigger>
-          <TabsTrigger value="account"><Trash2 className="size-4" /> Compte</TabsTrigger>
+          <TabsTrigger value="profile"><UserRound className="size-4" /> {t("profile.profileTab")}</TabsTrigger>
+          <TabsTrigger value="security"><KeyRound className="size-4" /> {t("profile.securityTab")}</TabsTrigger>
+          <TabsTrigger value="preferences"><Languages className="size-4" /> {t("profile.preferencesTab")}</TabsTrigger>
+          <TabsTrigger value="account"><Trash2 className="size-4" /> {t("profile.accountTab")}</TabsTrigger>
+          <TabsTrigger value="activity"><Activity className="size-4" /> {t("profile.activityTab")}</TabsTrigger>
         </TabsList>
 
         {/* Profil */}
         <TabsContent value="profile" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Informations personnelles</CardTitle>
-              <CardDescription>Consultez et modifiez votre profil.</CardDescription>
+              <CardTitle>{t("profile.personalInfo")}</CardTitle>
+              <CardDescription>{t("profile.personalInfoDescAdmin")}</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={saveProfile} className="flex flex-col gap-4">
@@ -177,7 +204,7 @@ export default function AdminProfilePage() {
                     type="button"
                     onClick={() => avatarInputRef.current?.click()}
                     className="group relative rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    aria-label="Changer la photo de profil"
+                    aria-label={t("profile.changePhotoAria")}
                   >
                     <Avatar className="size-16">
                       {avatarUrl ? <AvatarImage src={avatarUrl || "/placeholder.svg"} alt={user.name} /> : null}
@@ -190,26 +217,26 @@ export default function AdminProfilePage() {
                   <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={onAvatarChange} />
                   <div>
                     <p className="font-medium">{user.name}</p>
-                    <p className="text-sm text-muted-foreground">Administrateur</p>
+                    <p className="text-sm text-muted-foreground">{t("shell.admin")}</p>
                     <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => avatarInputRef.current?.click()}>
-                      <Camera className="size-4" /> Changer la photo
+                      <Camera className="size-4" /> {t("profile.changePhoto")}
                     </Button>
                   </div>
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="name">Nom complet</Label>
+                  <Label htmlFor="name">{t("profile.fullName")}</Label>
                   <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="email">Adresse e-mail</Label>
+                  <Label htmlFor="email">{t("profile.email")}</Label>
                   <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="bio">Biographie</Label>
-                  <Textarea id="bio" rows={3} placeholder="Quelques mots sur vous..." value={bio} onChange={(e) => setBio(e.target.value)} />
+                  <Label htmlFor="bio">{t("profile.bio")}</Label>
+                  <Textarea id="bio" rows={3} placeholder={t("profile.bioPlaceholderAdmin")} value={bio} onChange={(e) => setBio(e.target.value)} />
                 </div>
                 <Button type="submit" className="self-start" disabled={busy}>
-                  {busy && <Spinner className="size-4" />} Enregistrer
+                  {busy && <Spinner className="size-4" />} {t("common.save")}
                 </Button>
               </form>
             </CardContent>
@@ -220,25 +247,25 @@ export default function AdminProfilePage() {
         <TabsContent value="security" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Mot de passe</CardTitle>
-              <CardDescription>Choisissez un mot de passe robuste d&apos;au moins 6 caractères.</CardDescription>
+              <CardTitle>{t("profile.password")}</CardTitle>
+              <CardDescription>{t("profile.passwordDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={changePassword} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="current">Mot de passe actuel</Label>
+                  <Label htmlFor="current">{t("profile.currentPassword")}</Label>
                   <Input id="current" type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="new">Nouveau mot de passe</Label>
+                  <Label htmlFor="new">{t("profile.newPassword")}</Label>
                   <Input id="new" type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="confirm">Confirmer le mot de passe</Label>
+                  <Label htmlFor="confirm">{t("profile.confirmPassword")}</Label>
                   <Input id="confirm" type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
                 </div>
                 <Button type="submit" className="self-start" disabled={busy}>
-                  {busy && <Spinner className="size-4" />} Changer le mot de passe
+                  {busy && <Spinner className="size-4" />} {t("profile.changePassword")}
                 </Button>
               </form>
             </CardContent>
@@ -249,12 +276,12 @@ export default function AdminProfilePage() {
         <TabsContent value="preferences" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Langue de l&apos;interface</CardTitle>
-              <CardDescription>Choisissez la langue d&apos;affichage de la plateforme.</CardDescription>
+              <CardTitle>{t("profile.interfaceLanguage")}</CardTitle>
+              <CardDescription>{t("profile.languageDescSimple")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <div className="flex flex-col gap-2 sm:max-w-xs">
-                <Label htmlFor="language" className="flex items-center gap-2"><Globe className="size-4" /> Langue</Label>
+                <Label htmlFor="language" className="flex items-center gap-2"><Globe className="size-4" /> {t("profile.language")}</Label>
                 <Select value={language} onValueChange={setLanguage}>
                   <SelectTrigger id="language">
                     <SelectValue />
@@ -267,7 +294,7 @@ export default function AdminProfilePage() {
                 </Select>
               </div>
               <Button className="self-start" disabled={busy} onClick={saveLanguage}>
-                {busy && <Spinner className="size-4" />} Enregistrer
+                {busy && <Spinner className="size-4" />} {t("common.save")}
               </Button>
             </CardContent>
           </Card>
@@ -277,33 +304,37 @@ export default function AdminProfilePage() {
         <TabsContent value="account" className="mt-4">
           <Card className="border-destructive/40">
             <CardHeader>
-              <CardTitle className="text-destructive">Supprimer le compte</CardTitle>
-              <CardDescription>Cette action est irréversible. Toutes vos données seront définitivement effacées.</CardDescription>
+              <CardTitle className="text-destructive">{t("profile.deleteAccount")}</CardTitle>
+              <CardDescription>{t("profile.deleteAccountDesc")}</CardDescription>
             </CardHeader>
             <CardContent>
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button variant="destructive" disabled={busy}>
-                    <Trash2 className="size-4" /> Supprimer mon compte
+                    <Trash2 className="size-4" /> {t("profile.deleteMyAccount")}
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Êtes-vous sûr ?</AlertDialogTitle>
+                    <AlertDialogTitle>{t("profile.deleteConfirmTitle")}</AlertDialogTitle>
                     <AlertDialogDescription>
-                      Votre compte administrateur sera supprimé définitivement. Cette action ne peut pas être annulée.
+                      {t("profile.deleteConfirmDescAdmin")}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Annuler</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
                     <AlertDialogAction onClick={deleteAccount} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                      Supprimer définitivement
+                      {t("profile.deletePermanent")}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
             </CardContent>
           </Card>
+        </TabsContent>
+        {/* Activité : heatmap */}
+        <TabsContent value="activity" className="mt-4 space-y-6">
+          <ActivityHeatmap courseHeatmap={courseHeatmap} quizHeatmap={quizHeatmap} loading={activityLoading} />
         </TabsContent>
       </Tabs>
     </div>

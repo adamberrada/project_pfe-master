@@ -80,6 +80,8 @@ public class NotificationService {
         NotificationSetting setting = getOrCreateSettings(userId);
         setting.setEnableEmail(request.enableEmail());
         setting.setEnableInApp(request.enableInApp());
+        setting.setCourseUpdates(request.courseUpdates());
+        setting.setQuizReminders(request.quizReminders());
         setting.setChannelType(request.channelType());
         setting.setUpdatedAt(Instant.now());
         return settingRepository.save(setting);
@@ -90,6 +92,8 @@ public class NotificationService {
                 .userId(userId)
                 .enableEmail(true)
                 .enableInApp(true)
+                .courseUpdates(true)
+                .quizReminders(true)
                 .channelType(ChannelType.SYSTEM)
                 .updatedAt(Instant.now())
                 .build()));

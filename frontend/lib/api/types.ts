@@ -379,6 +379,25 @@ export interface CourseSuggestion {
   title: string
 }
 
+// ======================== ACTIVITY HEATMAP & SCORE HISTORY ========================
+
+export interface HeatmapDay {
+  date: string
+  count: number
+}
+
+export interface ScoreHistoryEntry {
+  id: string
+  quizId: string
+  quizTitle: string
+  courseId: string
+  scoreObtained: number
+  maxScore: number
+  percentage: number
+  passed: boolean
+  submittedAt: string
+}
+
 export interface LearnerOverview {
   learnerId: string
   totalTimeSpentInMinutes: number

@@ -3,22 +3,27 @@
 import Link from "next/link"
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
-import { BookOpen, GraduationCap, BarChart3, Users, ShieldCheck, Bell } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { BookOpen, GraduationCap, BarChart3, Users, ShieldCheck, Bell, QrCode } from "lucide-react"
+import { QrCodeButton } from "@/components/qr-code"
+import { ParticleNetwork } from "@/components/particle-network"
 import { useAuth } from "@/components/auth-provider"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import "@/lib/i18n"
 
 const features = [
-  { icon: BookOpen, title: "Catalogue de cours", desc: "Parcourez, inscrivez-vous et suivez votre progression chapitre par chapitre." },
-  { icon: GraduationCap, title: "Quiz interactifs", desc: "Évaluez vos connaissances avec des quiz chronométrés et une remédiation IA." },
-  { icon: BarChart3, title: "Analytics", desc: "Tableaux de bord détaillés pour apprenants, enseignants et administrateurs." },
-  { icon: Users, title: "Trois rôles", desc: "Espaces dédiés pour les apprenants, les enseignants et les administrateurs." },
-  { icon: Bell, title: "Notifications", desc: "Restez informé en temps réel des mises à jour de vos cours." },
-  { icon: ShieldCheck, title: "Sécurisé", desc: "Authentification basée sur les rôles et architecture microservices." },
+  { icon: BookOpen, titleKey: "landing.features.catalog.title", descKey: "landing.features.catalog.desc" },
+  { icon: GraduationCap, titleKey: "landing.features.quizzes.title", descKey: "landing.features.quizzes.desc" },
+  { icon: BarChart3, titleKey: "landing.features.analytics.title", descKey: "landing.features.analytics.desc" },
+  { icon: Users, titleKey: "landing.features.roles.title", descKey: "landing.features.roles.desc" },
+  { icon: Bell, titleKey: "landing.features.notifications.title", descKey: "landing.features.notifications.desc" },
+  { icon: ShieldCheck, titleKey: "landing.features.security.title", descKey: "landing.features.security.desc" },
 ]
 
 export default function Home() {
   const { user, loading } = useAuth()
+  const { t } = useTranslation()
   const router = useRouter()
 
   useEffect(() => {
@@ -26,62 +31,65 @@ export default function Home() {
   }, [loading, user, router])
 
   return (
-    <main className="min-h-screen bg-background">
-      <header className="flex items-center justify-between px-4 py-4 md:px-8">
+    <main className="relative min-h-screen">
+      <ParticleNetwork />
+
+      <header className="relative z-10 flex items-center justify-between border-b border-white/5 bg-black/20 px-4 py-4 backdrop-blur-md md:px-8">
         <div className="flex items-center gap-2">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <GraduationCap className="size-5" />
+          <div className="flex size-9 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-purple-700 shadow-lg shadow-violet-500/25 ring-1 ring-white/20">
+            <GraduationCap className="size-5 text-white" />
           </div>
-          <span className="text-lg font-semibold">EduPlatform</span>
+          <span className="text-lg font-semibold text-white">{t("common.appName")}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" asChild>
-            <Link href="/login">Connexion</Link>
+          <QrCodeButton />
+          <Button variant="ghost" asChild className="text-white/70 hover:bg-white/5 hover:text-white">
+            <Link href="/login">{t("landing.login")}</Link>
           </Button>
-          <Button asChild>
-            <Link href="/register">Inscription</Link>
+          <Button asChild className="bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/20 hover:from-violet-500 hover:to-purple-500">
+            <Link href="/register">{t("landing.register")}</Link>
           </Button>
         </div>
       </header>
 
-      <section className="mx-auto max-w-5xl px-4 py-16 text-center md:py-24">
-        <span className="inline-flex items-center rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-          Projet de fin d&apos;études — Architecture Microservices
+      <section className="relative z-10 mx-auto max-w-5xl px-4 py-20 text-center md:py-28">
+        <span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/60 backdrop-blur-sm">
+          {t("landing.badge")}
         </span>
-        <h1 className="mt-6 text-balance text-4xl font-bold tracking-tight md:text-5xl">
-          La plateforme e-learning pour apprenants, enseignants et administrateurs
+        <h1 className="mt-6 text-balance text-4xl font-bold tracking-tight text-white md:text-5xl">
+          {t("landing.headline")}
         </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-pretty text-base text-muted-foreground md:text-lg">
-          Apprenez à votre rythme, créez et gérez des cours, et pilotez la plateforme depuis des espaces dédiés à chaque rôle.
+        <p className="mx-auto mt-4 max-w-2xl text-pretty text-base text-white/50 md:text-lg">
+          {t("landing.subheadline")}
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          <Button size="lg" asChild>
-            <Link href="/register">Commencer gratuitement</Link>
+          <Button size="lg" asChild className="bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/25 hover:from-violet-500 hover:to-purple-500">
+            <Link href="/register">{t("landing.startFree")}</Link>
           </Button>
-          <Button size="lg" variant="outline" asChild>
-            <Link href="/login">J&apos;ai déjà un compte</Link>
+          <Button size="lg" variant="outline" asChild className="border-white/10 bg-white/5 text-white/80 backdrop-blur-sm hover:bg-white/10 hover:text-white">
+            <Link href="/login">{t("landing.haveAccount")}</Link>
           </Button>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 pb-20">
+      <section className="relative z-10 mx-auto max-w-6xl px-4 pb-20">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {features.map((f) => (
-            <Card key={f.title}>
+            <Card key={f.titleKey} className="border-white/10 bg-black/30 shadow-lg shadow-black/20 backdrop-blur-sm transition-all duration-300 hover:border-violet-500/30 hover:shadow-violet-500/10">
               <CardContent className="p-6">
-                <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <f.icon className="size-5" />
+                <div className="flex size-10 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500/20 to-purple-700/20 ring-1 ring-white/10">
+                  <f.icon className="size-5 text-violet-400" />
                 </div>
-                <h3 className="mt-4 font-semibold">{f.title}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{f.desc}</p>
+                <h3 className="mt-4 font-semibold text-white/90">{t(f.titleKey)}</h3>
+                <p className="mt-1 text-sm text-white/40">{t(f.descKey)}</p>
               </CardContent>
             </Card>
           ))}
         </div>
       </section>
 
-      <footer className="border-t border-border py-6 text-center text-sm text-muted-foreground">
-        EduPlatform — Plateforme E-Learning Microservices
+      <footer className="relative z-10 border-t border-white/5 py-6 text-center text-sm text-white/30">
+        {t("landing.footer")}
       </footer>
     </main>
   )

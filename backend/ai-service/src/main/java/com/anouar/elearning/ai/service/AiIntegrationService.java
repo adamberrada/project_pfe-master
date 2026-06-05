@@ -54,8 +54,8 @@ public class AiIntegrationService {
                 Agis comme un enseignant universitaire expert en evaluation pedagogique.
                 Cree un QCM strictement base sur le contenu du cours ci-dessous.
 
-                Contraintes:
-                - Nombre exact de questions: %d
+                Contraintes IMPERATIVES:
+                - Tu dois generer EXACTEMENT %d questions. NI PLUS, NI MOINS.
                 - Niveau de difficulte: %s
                 - Chaque question contient exactement 4 options.
                 - Une seule option est correcte par question.
@@ -72,6 +72,7 @@ public class AiIntegrationService {
                 """.formatted(questionCount, difficulty, courseContent, converter.getFormat());
 
         QuizAiTemplate quiz = executeStructuredPrompt(converter, prompt);
+        quiz = adjustQuestionCount(quiz, questionCount);
         validateQuiz(quiz, questionCount);
         return quiz;
     }
@@ -167,6 +168,13 @@ public class AiIntegrationService {
         } catch (Exception ex) {
             throw new AIProcessingException("Le traitement IA a echoue.", ex);
         }
+    }
+
+    private QuizAiTemplate adjustQuestionCount(QuizAiTemplate quiz, int expectedCount) {
+        if (quiz.questions() == null || quiz.questions().size() <= expectedCount) {
+            return quiz;
+        }
+        return new QuizAiTemplate(quiz.questions().subList(0, expectedCount));
     }
 
     private void validateQuiz(QuizAiTemplate quiz, int expectedQuestionCount) {

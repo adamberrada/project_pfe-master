@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import useSWR from "swr"
+import { useAuth } from "@/components/auth-provider"
 import {
   AlertTriangle,
   ArrowLeft,
@@ -36,7 +37,8 @@ const levelLabels: Record<string, string> = {
 export default function ManageCoursePage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
-  const { data: courses, isLoading } = useSWR("teacher-courses", () => courseApi.listTeacherCourses(), { revalidateOnMount: true })
+  const { user } = useAuth()
+  const { data: courses, isLoading } = useSWR(["teacher-courses", user?.id], () => courseApi.listTeacherCourses(), { revalidateOnMount: true })
   const course = courses?.find((c) => c.id === id)
 
   if (isLoading) {

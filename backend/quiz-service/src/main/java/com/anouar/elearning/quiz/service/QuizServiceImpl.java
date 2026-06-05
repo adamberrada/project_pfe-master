@@ -7,8 +7,16 @@ import com.anouar.elearning.quiz.exception.ForbiddenException;
 import com.anouar.elearning.quiz.exception.ResourceNotFoundException;
 import com.anouar.elearning.quiz.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -28,6 +36,10 @@ public class QuizServiceImpl implements QuizService {
     private final LearnerScoreRepository learnerScoreRepository;
     private final AIRecommendationRepository recommendationRepository;
     private final QuizMapper mapper;
+    private final RestTemplate restTemplate;
+
+    @Value("${elearning.ai.url}")
+    private String aiUrl;
 
     @Override
     @Transactional
@@ -125,25 +137,21 @@ public class QuizServiceImpl implements QuizService {
     @Transactional
     public List<QuestionResponse> generateQuestions(String teacherId, String quizId, AiGenerateRequest request) {
         Quiz quiz = findOwnedQuiz(teacherId, quizId);
-        int points = request.getPointsPerQuestion() == null ? 1 : request.getPointsPerQuestion();
+        List<QuestionAiTemplate> aiQuestions = fetchAiQuestions(request);
         int startIndex = quiz.getQuestions().size();
         List<QuestionResponse> generated = new ArrayList<>();
-
-        for (int i = 0; i < request.getQuestionCount(); i++) {
+        for (int i = 0; i < aiQuestions.size(); i++) {
+            QuestionAiTemplate q = aiQuestions.get(i);
             QuestionRequest questionRequest = QuestionRequest.builder()
-                    .text("Question IA " + (i + 1) + " - " + summarizeContext(request.getCourseContext()))
-                    .points(points)
+                    .text(q.text())
+                    .points(q.points())
                     .orderIndex(startIndex + i)
-                    .options(List.of(
-                            OptionRequest.builder().text("Bonne reponse generee").correct(true).build(),
-                            OptionRequest.builder().text("Distracteur A").correct(false).build(),
-                            OptionRequest.builder().text("Distracteur B").correct(false).build(),
-                            OptionRequest.builder().text("Distracteur C").correct(false).build()
-                    ))
+                    .options(q.options().stream()
+                            .map(o -> OptionRequest.builder().text(o.text()).correct(o.isCorrect()).build())
+                            .toList())
                     .build();
             generated.add(addQuestion(teacherId, quizId, questionRequest));
         }
-
         return generated;
     }
 
@@ -164,15 +172,19 @@ public class QuizServiceImpl implements QuizService {
     }
 
     @Override
-    public QuizResponse getTeacherQuizByChapter(String teacherId, String chapterId) {
-        Quiz quiz = quizRepository.findByChapterIdAndCreatedBy(chapterId, teacherId)
+    public QuizResponse getTeacherQuizByChapter(String teacherId, String chapterId, String courseId) {
+        Quiz quiz = (courseId != null
+                ? quizRepository.findByChapterIdAndCourseIdAndCreatedBy(chapterId, courseId, teacherId)
+                : quizRepository.findByChapterIdAndCreatedBy(chapterId, teacherId))
                 .orElseThrow(() -> new ResourceNotFoundException("Quiz not found for chapter: " + chapterId));
         return mapper.toQuizResponse(quiz, true);
     }
 
     @Override
-    public List<QuizResponse> getAdminQuizzesByChapter(String chapterId) {
-        List<Quiz> quizzes = quizRepository.findByChapterId(chapterId);
+    public List<QuizResponse> getAdminQuizzesByChapter(String chapterId, String courseId) {
+        List<Quiz> quizzes = courseId != null
+                ? quizRepository.findByChapterIdAndCourseId(chapterId, courseId)
+                : quizRepository.findByChapterId(chapterId);
         return mapper.toQuizResponses(quizzes, true);
     }
 
@@ -388,25 +400,21 @@ public class QuizServiceImpl implements QuizService {
     @Transactional
     public List<QuestionResponse> generateQuestionsByAdmin(String quizId, AiGenerateRequest request) {
         Quiz quiz = findQuiz(quizId);
-        int points = request.getPointsPerQuestion() == null ? 1 : request.getPointsPerQuestion();
+        List<QuestionAiTemplate> aiQuestions = fetchAiQuestions(request);
         int startIndex = quiz.getQuestions().size();
         List<QuestionResponse> generated = new ArrayList<>();
-
-        for (int i = 0; i < request.getQuestionCount(); i++) {
+        for (int i = 0; i < aiQuestions.size(); i++) {
+            QuestionAiTemplate q = aiQuestions.get(i);
             QuestionRequest questionRequest = QuestionRequest.builder()
-                    .text("Question IA " + (i + 1) + " - " + summarizeContext(request.getCourseContext()))
-                    .points(points)
+                    .text(q.text())
+                    .points(q.points())
                     .orderIndex(startIndex + i)
-                    .options(List.of(
-                            OptionRequest.builder().text("Bonne reponse generee").correct(true).build(),
-                            OptionRequest.builder().text("Distracteur A").correct(false).build(),
-                            OptionRequest.builder().text("Distracteur B").correct(false).build(),
-                            OptionRequest.builder().text("Distracteur C").correct(false).build()
-                    ))
+                    .options(q.options().stream()
+                            .map(o -> OptionRequest.builder().text(o.text()).correct(o.isCorrect()).build())
+                            .toList())
                     .build();
             generated.add(addQuestionByAdmin(quizId, questionRequest));
         }
-
         return generated;
     }
 
@@ -528,9 +536,42 @@ public class QuizServiceImpl implements QuizService {
                 .orElseThrow(() -> new ResourceNotFoundException("Question not found with id: " + questionId));
     }
 
+    private List<QuestionAiTemplate> fetchAiQuestions(AiGenerateRequest request) {
+        String url = aiUrl + "/api/internal/ai/generate-quiz";
+        String difficulty = request.getDifficulty() != null && !request.getDifficulty().isBlank()
+                ? request.getDifficulty() : "MOYEN";
+        Map<String, Object> body = new HashMap<>();
+        body.put("courseContent", request.getCourseContext());
+        body.put("questionCount", request.getQuestionCount());
+        body.put("difficulty", difficulty);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-User-Id", "quiz-service");
+        headers.set("X-User-Role", "SERVICE");
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        try {
+            ResponseEntity<AiQuizResponse> response = restTemplate.exchange(
+                    url, HttpMethod.POST, entity, AiQuizResponse.class);
+
+            AiQuizResponse aiResponse = response.getBody();
+            if (aiResponse == null || !aiResponse.success() || aiResponse.data() == null
+                    || aiResponse.data().questions() == null || aiResponse.data().questions().isEmpty()) {
+                throw new BusinessException("L'IA n'a pas pu generer les questions. Veuillez reessayer.");
+            }
+            return aiResponse.data().questions();
+        } catch (org.springframework.web.client.ResourceAccessException e) {
+            throw new BusinessException("Le service IA est inaccessible (port 8086). Verifiez qu'il est demarre.");
+        } catch (org.springframework.web.client.HttpClientErrorException | org.springframework.web.client.HttpServerErrorException e) {
+            throw new BusinessException("Le service IA a retourne une erreur: " + e.getStatusCode());
+        }
+    }
+
     private String summarizeContext(String context) {
-        String value = context.trim();
-        return value.length() <= 80 ? value : value.substring(0, 80);
+        if (context == null) return "";
+        return context.length() <= 80 ? context : context.substring(0, 80) + "...";
     }
     @Override
     @Transactional

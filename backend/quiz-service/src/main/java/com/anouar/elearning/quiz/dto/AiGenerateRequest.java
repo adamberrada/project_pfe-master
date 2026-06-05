@@ -23,4 +23,6 @@ public class AiGenerateRequest {
 
     @Min(value = 1, message = "Points per question must be positive")
     private Integer pointsPerQuestion;
+
+    private String difficulty;
 }

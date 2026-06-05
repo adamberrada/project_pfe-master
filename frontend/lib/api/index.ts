@@ -28,6 +28,7 @@ import type {
   CourseStudent,
   FaqItem,
   GlobalQuizResults,
+  HeatmapDay,
   LearnerDashboard,
   Notification,
   NotificationSettings,
@@ -40,6 +41,7 @@ import type {
   QuizRemediation,
   QuizResult,
   Role,
+  ScoreHistoryEntry,
   SocialLinks,
   SubCategory,
   TeacherDashboard,
@@ -89,8 +91,8 @@ function normalizeNotificationSettings(raw: unknown): NotificationSettings {
   return {
     emailEnabled: typeof settings.emailEnabled === "boolean" ? settings.emailEnabled : settings.enableEmail !== false,
     pushEnabled: typeof settings.pushEnabled === "boolean" ? settings.pushEnabled : settings.enableInApp !== false,
-    courseUpdates: typeof settings.courseUpdates === "boolean" ? settings.courseUpdates : true,
-    quizReminders: typeof settings.quizReminders === "boolean" ? settings.quizReminders : true,
+    courseUpdates: typeof settings.courseUpdates === "boolean" ? settings.courseUpdates : settings.courseUpdates !== false,
+    quizReminders: typeof settings.quizReminders === "boolean" ? settings.quizReminders : settings.quizReminders !== false,
   }
 }
 
@@ -98,12 +100,14 @@ function toNotificationSettingRequest(data: NotificationSettings) {
   return {
     enableEmail: data.emailEnabled,
     enableInApp: data.pushEnabled,
+    courseUpdates: data.courseUpdates,
+    quizReminders: data.quizReminders,
     channelType: "SYSTEM",
   }
 }
 
 export * from "./types"
-export { ApiError, normalizeUser } from "./client"
+export { ApiError, normalizeUser, request } from "./client"
 export { getToken, clearToken } from "./token"
 
 /**
@@ -595,18 +599,20 @@ export const quizApi = {
       return null
     }
   },
-  getTeacherChapterQuizzes: async (chapterId: string) => {
+  getTeacherChapterQuizzes: async (chapterId: string, courseId?: string) => {
     try {
-      const quiz = normalizeQuiz(await request<Quiz>("quiz", `/api/teacher/quizzes/chapter/${chapterId}`, { mock: mock.mockQuizzes.find((q) => q.chapterId === chapterId) }))
+      const query = courseId ? { courseId } : undefined
+      const quiz = normalizeQuiz(await request<Quiz>("quiz", `/api/teacher/quizzes/chapter/${chapterId}`, { mock: mock.mockQuizzes.find((q) => q.chapterId === chapterId), query }))
       if (!quiz.id) return null
       return quiz
     } catch {
       return null
     }
   },
-  getAdminChapterQuizzes: async (chapterId: string) => {
+  getAdminChapterQuizzes: async (chapterId: string, courseId?: string) => {
     try {
-      return normalizeQuizzes(await request<Quiz[]>("quiz", `/api/admin/quizzes/chapter/${chapterId}`, { mock: mock.mockQuizzes.filter((q) => q.chapterId === chapterId) }))
+      const query = courseId ? { courseId } : undefined
+      return normalizeQuizzes(await request<Quiz[]>("quiz", `/api/admin/quizzes/chapter/${chapterId}`, { mock: mock.mockQuizzes.filter((q) => q.chapterId === chapterId), query }))
     } catch {
       return []
     }
@@ -732,10 +738,10 @@ export const quizApi = {
     if (target) target.questions.push(...saved)
     return saved
   },
-  aiGenerate: (quizId: string, data: { topic: string; count: number }) =>
+  aiGenerate: (quizId: string, data: { topic: string; count: number; difficulty?: string }) =>
     request<Quiz>("quiz", `/api/teacher/quizzes/${quizId}/ai-generate`, {
       method: "POST",
-      body: { courseContext: data.topic, questionCount: data.count },
+      body: { courseContext: data.topic, questionCount: data.count, difficulty: data.difficulty ?? "MOYEN" },
       mock: mock.mockQuizzes[0],
     }).then(normalizeQuiz),
   getCourseAnalytics: (courseId: string) =>
@@ -844,10 +850,10 @@ export const quizApi = {
     if (target) target.questions.push(...saved)
     return saved
   },
-  adminAiGenerate: (quizId: string, data: { topic: string; count: number }) =>
+  adminAiGenerate: (quizId: string, data: { topic: string; count: number; difficulty?: string }) =>
     request<Quiz>("quiz", `/api/admin/quizzes/${quizId}/ai-generate`, {
       method: "POST",
-      body: { courseContext: data.topic, questionCount: data.count },
+      body: { courseContext: data.topic, questionCount: data.count, difficulty: data.difficulty ?? "MOYEN" },
       mock: mock.mockQuizzes[0],
     }).then(normalizeQuiz),
   adminGetCourseAnalytics: (courseId: string) =>
@@ -997,6 +1003,30 @@ export const analyticsApi = {
 
   learnerAchievements: () =>
     request<AchievementItem[]>("analytics", "/api/analytics/learner/achievements", { mock: undefined }),
+}
+
+/* ======================== ACTIVITY HEATMAP & SCORE HISTORY ======================== */
+export const activityApi = {
+  learnerHeatmap: (period = "last12months") =>
+    request<HeatmapDay[]>("course", `/api/learner/activity/heatmap?period=${period}`, { mock: [] }),
+
+  learnerQuizHeatmap: (period = "last12months") =>
+    request<HeatmapDay[]>("quiz", `/api/learner/activity/quiz-heatmap?period=${period}`, { mock: [] }),
+
+  scoreHistory: () =>
+    request<ScoreHistoryEntry[]>("quiz", "/api/learner/quizzes/score-history", { mock: [] }),
+
+  teacherHeatmap: (period = "last12months") =>
+    request<HeatmapDay[]>("course", `/api/teacher/activity/heatmap?period=${period}`, { mock: [] }),
+
+  teacherQuizHeatmap: (period = "last12months") =>
+    request<HeatmapDay[]>("quiz", `/api/teacher/activity/quiz-heatmap?period=${period}`, { mock: [] }),
+
+  adminHeatmap: (period = "last12months") =>
+    request<HeatmapDay[]>("course", `/api/admin/activity/heatmap?period=${period}`, { mock: [] }),
+
+  adminQuizHeatmap: (period = "last12months") =>
+    request<HeatmapDay[]>("quiz", `/api/admin/activity/quiz-heatmap?period=${period}`, { mock: [] }),
 }
 
 /* ============================ POMODORO (course-service 8082) ============================ */

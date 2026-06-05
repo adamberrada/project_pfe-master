@@ -105,8 +105,10 @@ public class TeacherController {
     }
 
     @GetMapping("/chapter/{chapterId}")
-    public ResponseEntity<ApiResponse<QuizResponse>> getQuizByChapter(@PathVariable String chapterId) {
-        QuizResponse quiz = quizService.getTeacherQuizByChapter(SecurityUtils.currentUser().id(), chapterId);
+    public ResponseEntity<ApiResponse<QuizResponse>> getQuizByChapter(
+            @PathVariable String chapterId,
+            @RequestParam(required = false) String courseId) {
+        QuizResponse quiz = quizService.getTeacherQuizByChapter(SecurityUtils.currentUser().id(), chapterId, courseId);
         return ResponseEntity.ok(ApiResponse.success("Quiz retrieved successfully!", quiz));
     }
 }

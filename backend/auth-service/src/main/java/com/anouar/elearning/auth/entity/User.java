@@ -40,6 +40,8 @@ public class User {
     @Builder.Default
     private AccountStatus status = AccountStatus.ACTIVE;
 
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
     private String avatarUrl;
     private String bio;
     private String phone;

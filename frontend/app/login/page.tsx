@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useTranslation } from "react-i18next"
 import { GraduationCap } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/components/auth-provider"
@@ -14,6 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Spinner } from "@/components/ui/spinner"
 import { ThemeSelector } from "@/components/theme-selector"
+import { ParticleNetwork } from "@/components/particle-network"
+import "@/lib/i18n"
 
 const roleHome: Record<Role, string> = {
   LEARNER: "/learner",
@@ -23,6 +26,7 @@ const roleHome: Record<Role, string> = {
 
 export default function LoginPage() {
   const { login } = useAuth()
+  const { t } = useTranslation()
   const router = useRouter()
   const [role, setRole] = useState<Role>("LEARNER")
   const [email, setEmail] = useState("")
@@ -34,63 +38,64 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const user = await login(email, password, role)
-      toast.success(`Bienvenue, ${user.name}`)
+      toast.success(t("auth.welcomeToast", { name: user.name }))
       router.replace(roleHome[user.role])
     } catch {
-      toast.error("Échec de la connexion. Vérifiez vos identifiants.")
+      toast.error(t("auth.loginError"))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-secondary px-4 py-10">
-      <div className="absolute right-4 top-4">
+    <main className="relative flex min-h-screen items-center justify-center px-4 py-10">
+      <ParticleNetwork />
+      <div className="absolute right-4 top-4 z-10">
         <ThemeSelector />
       </div>
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex flex-col items-center gap-2 text-center">
-          <div className="flex size-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <GraduationCap className="size-6" />
+      <div className="w-full max-w-md animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div className="mb-8 flex flex-col items-center gap-3 text-center">
+          <div className="flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-purple-700 shadow-lg shadow-violet-500/25 ring-1 ring-white/20">
+            <GraduationCap className="size-7 text-white" />
           </div>
-          <h1 className="text-xl font-semibold">EduPlatform</h1>
-          <p className="text-sm text-muted-foreground">Connectez-vous à votre espace</p>
+          <h1 className="text-2xl font-bold tracking-tight text-white">{t("common.appName")}</h1>
+          <p className="text-sm text-white/60">{t("auth.loginPrompt")}</p>
         </div>
-        <Card>
+        <Card className="border-white/10 bg-black/40 shadow-2xl shadow-black/40 backdrop-blur-xl">
           <CardHeader>
-            <CardTitle>Connexion</CardTitle>
-            <CardDescription>Sélectionnez votre rôle et identifiez-vous.</CardDescription>
+            <CardTitle className="text-white">{t("auth.loginTitle")}</CardTitle>
+            <CardDescription className="text-white/50">{t("auth.loginSubtitle")}</CardDescription>
           </CardHeader>
           <CardContent>
             <Tabs value={role} onValueChange={(v) => setRole(v as Role)} className="mb-5">
-              <TabsList className="grid w-full grid-cols-3">
-                <TabsTrigger value="LEARNER">Apprenant</TabsTrigger>
-                <TabsTrigger value="TEACHER">Enseignant</TabsTrigger>
-                <TabsTrigger value="ADMIN">Admin</TabsTrigger>
+              <TabsList className="grid w-full grid-cols-3 border-white/10 bg-white/5">
+                <TabsTrigger value="LEARNER" className="text-white/60 data-[state=active]:bg-white/10 data-[state=active]:text-white">{t("auth.learner")}</TabsTrigger>
+                <TabsTrigger value="TEACHER" className="text-white/60 data-[state=active]:bg-white/10 data-[state=active]:text-white">{t("auth.teacher")}</TabsTrigger>
+                <TabsTrigger value="ADMIN" className="text-white/60 data-[state=active]:bg-white/10 data-[state=active]:text-white">{t("auth.admin")}</TabsTrigger>
               </TabsList>
               {(["LEARNER", "TEACHER", "ADMIN"] as const).map((r) => (
                 <TabsContent key={r} value={r}>
                   <form onSubmit={handleSubmit} className="flex flex-col gap-4" suppressHydrationWarning>
                     <div className="flex flex-col gap-2">
-                      <Label htmlFor="email">Email</Label>
-                      <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="vous@exemple.com" />
+                      <Label htmlFor="email" className="text-white/70">{t("auth.email")}</Label>
+                      <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("auth.emailPlaceholder")} className="border-white/10 bg-white/5 text-white placeholder:text-white/30 focus-visible:ring-violet-500/50" />
                     </div>
                     <div className="flex flex-col gap-2">
-                      <Label htmlFor="password">Mot de passe</Label>
-                      <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+                      <Label htmlFor="password" className="text-white/70">{t("auth.password")}</Label>
+                      <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("auth.passwordPlaceholder")} className="border-white/10 bg-white/5 text-white placeholder:text-white/30 focus-visible:ring-violet-500/50" />
                     </div>
-                    <Button type="submit" disabled={loading} className="w-full">
+                    <Button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-violet-600 to-purple-600 text-white shadow-lg shadow-violet-600/20 hover:from-violet-500 hover:to-purple-500">
                       {loading && <Spinner className="size-4" />}
-                      Se connecter
+                      {t("auth.signIn")}
                     </Button>
                   </form>
                 </TabsContent>
               ))}
             </Tabs>
-            <p className="mt-4 text-center text-sm text-muted-foreground">
-              Pas encore de compte ?{" "}
-              <Link href="/register" className="font-medium text-primary hover:underline">
-                Inscrivez-vous
+            <p className="mt-4 text-center text-sm text-white/50">
+              {t("auth.noAccount")}{" "}
+              <Link href="/register" className="font-medium text-violet-400 transition-colors hover:text-violet-300">
+                {t("auth.signUpLink")}
               </Link>
             </p>
           </CardContent>

@@ -22,6 +22,15 @@ public class NotificationService {
 
     private final RestTemplate restTemplate = new RestTemplate();
 
+    public void notifyInstructorCourseUpdated(String instructorId, String courseTitle) {
+        try {
+            sendNotification(instructorId, "Cours mis à jour",
+                    "Votre cours \"" + courseTitle + "\" a été mis à jour avec succès.");
+        } catch (Exception e) {
+            log.warn("Failed to send update notification: {}", e.getMessage());
+        }
+    }
+
     public void notifyAdminCourseSubmitted(String courseTitle, String teacherName) {
         try {
             List<String> adminIds = getAdminUserIds();

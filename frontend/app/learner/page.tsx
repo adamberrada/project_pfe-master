@@ -2,9 +2,11 @@
 
 import useSWR from "swr"
 import Link from "next/link"
+import { useTranslation } from "react-i18next"
 import { Award, BookOpen, Clock, Flame, GraduationCap, CalendarClock, Zap, Target, TrendingUp, Trophy, ChevronRight } from "lucide-react"
 import { PomodoroTimer } from "@/components/pomodoro-timer"
-import { analyticsApi, courseApi, type LearnerDashboard, type LearnerOverview } from "@/lib/api"
+import { analyticsApi, activityApi, courseApi, type LearnerDashboard, type LearnerOverview } from "@/lib/api"
+import { ActivityHeatmap, WorkCalendar, ScoreHistoryChart, ScoreDistributionChart } from "@/components/activity-views"
 import { DashboardGate } from "@/components/dashboard-gate"
 import { PageHeader } from "@/components/page-header"
 import { StatCard } from "@/components/stat-card"
@@ -16,6 +18,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Line, LineChart } from "recharts"
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart } from "recharts"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import "@/lib/i18n"
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })
@@ -26,6 +29,7 @@ function formatDateTime(iso: string) {
 }
 
 export default function LearnerDashboardPage() {
+  const { t } = useTranslation()
   const { data, isLoading, error, mutate } = useSWR("learner-dashboard", () => analyticsApi.learnerDashboard())
 
   return (
@@ -36,6 +40,7 @@ export default function LearnerDashboardPage() {
 }
 
 function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
+  const { t } = useTranslation()
   const weekTotal = data.weeklyActivity.reduce((sum, d) => sum + d.minutes, 0)
   const goalPct = Math.min(100, Math.round((weekTotal / data.weeklyGoalMinutes) * 100))
 
@@ -44,6 +49,9 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
   const { data: quizHistory } = useSWR("learner-quiz-history", () => analyticsApi.learnerQuizHistory(90, 20))
   const { data: xpHistory } = useSWR("learner-xp-history", () => analyticsApi.learnerXpHistory(30))
   const { data: achievements } = useSWR("learner-achievements", () => analyticsApi.learnerAchievements())
+  const { data: courseHeatmap } = useSWR("learner-course-heatmap", () => activityApi.learnerHeatmap())
+  const { data: quizHeatmap } = useSWR("learner-quiz-heatmap", () => activityApi.learnerQuizHeatmap())
+  const { data: scoreHistory } = useSWR("learner-score-history", () => activityApi.scoreHistory())
 
   const nextLevelXp = (overview?.level ?? 1) * 100
   const xpInLevel = overview?.totalXp ?? 0
@@ -51,14 +59,14 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Tableau de bord" description="Suivez votre progression d'apprentissage." />
+      <PageHeader title={t("learnerDashboard.title")} description={t("learnerDashboard.description")} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Cours inscrits" value={data.enrolledCourses} icon={BookOpen} />
-        <StatCard label="Cours terminés" value={data.completedCourses} icon={GraduationCap} />
-        <StatCard label="Heures apprises" value={`${data.hoursLearned}h`} icon={Clock} />
-        <StatCard label="Série" value={`${data.streakDays} jours`} icon={Flame} hint="Continuez !" />
-        <StatCard label="Niveau" value={overview?.level ?? 1} icon={Zap} hint={`${overview?.totalXp ?? 0} XP`} />
+        <StatCard label={t("learnerDashboard.enrolledCourses")} value={data.enrolledCourses} icon={BookOpen} />
+        <StatCard label={t("learnerDashboard.completedCourses")} value={data.completedCourses} icon={GraduationCap} />
+        <StatCard label={t("learnerDashboard.hoursLearned")} value={`${data.hoursLearned}h`} icon={Clock} />
+        <StatCard label={t("learnerDashboard.streak")} value={`${data.streakDays} ${t("learnerDashboard.streakValue", { count: data.streakDays })}`} icon={Flame} hint={t("learnerDashboard.continueHint")} />
+        <StatCard label={t("learnerDashboard.level")} value={overview?.level ?? 1} icon={Zap} hint={`${overview?.totalXp ?? 0} XP`} />
       </div>
 
       {overview && (
@@ -70,26 +78,26 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
                   <Zap className="size-5" />
                 </div>
                 <div>
-                  <p className="text-sm font-medium">Niveau {overview.level}</p>
-                  <p className="text-xs text-muted-foreground">{overview.totalXp} XP total</p>
+                  <p className="text-sm font-medium">{t("learnerDashboard.level")} {overview.level}</p>
+                  <p className="text-xs text-muted-foreground">{overview.totalXp} {t("learnerDashboard.xptotal")}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <Flame className="size-4 text-orange-500" />
-                <span className="text-sm">Série: <strong>{overview.currentStreak}</strong> jours (record: {overview.longestStreak})</span>
+                <span className="text-sm">{t("learnerDashboard.streakLabel", { current: overview.currentStreak, longest: overview.longestStreak })}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Target className="size-4 text-green-500" />
-                <span className="text-sm">Score moyen: <strong>{overview.averageQuizScore.toFixed(0)}%</strong></span>
+                <span className="text-sm">{t("learnerDashboard.avgScore", { score: overview.averageQuizScore.toFixed(0) })}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Trophy className="size-4 text-yellow-500" />
-                <span className="text-sm">Meilleur: <strong>{overview.bestQuizScore.toFixed(0)}%</strong></span>
+                <span className="text-sm">{t("learnerDashboard.bestScoreLabel", { score: overview.bestQuizScore.toFixed(0) })}</span>
               </div>
             </div>
             <div className="space-y-1">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>XP vers niveau {overview.level + 1}</span>
+                <span>{t("learnerDashboard.xpToNext", { level: overview.level + 1 })}</span>
                 <span>{xpInLevel % 100} / {nextLevelXp}</span>
               </div>
               <Progress value={xpProgress} className="h-2" />
@@ -100,17 +108,30 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
 
       <Tabs defaultValue="activity" className="w-full">
         <TabsList>
-          <TabsTrigger value="activity">Activité</TabsTrigger>
-          <TabsTrigger value="quizzes">Quiz</TabsTrigger>
-          <TabsTrigger value="courses">Cours</TabsTrigger>
-          <TabsTrigger value="achievements">Succès</TabsTrigger>
+          <TabsTrigger value="activity">{t("learnerDashboard.activity")}</TabsTrigger>
+          <TabsTrigger value="quizzes">{t("learnerDashboard.quizzes")}</TabsTrigger>
+          <TabsTrigger value="courses">{t("nav.myCourses")}</TabsTrigger>
+          <TabsTrigger value="achievements">{t("learnerDashboard.achievements")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="activity" className="space-y-6 mt-4">
           <div className="grid gap-6 lg:grid-cols-2">
+            <ActivityHeatmap
+              courseHeatmap={courseHeatmap}
+              quizHeatmap={quizHeatmap}
+              loading={!courseHeatmap && !quizHeatmap}
+            />
+            <WorkCalendar
+              courseHeatmap={courseHeatmap}
+              quizHeatmap={quizHeatmap}
+              loading={!courseHeatmap && !quizHeatmap}
+            />
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Activité (30 jours)</CardTitle>
+                <CardTitle className="text-base">{t("learnerDashboard.activity30")}</CardTitle>
               </CardHeader>
               <CardContent>
                 {activity && activity.length > 0 ? (
@@ -135,7 +156,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
                   </ChartContainer>
                 ) : (
                   <div className="flex h-56 items-center justify-center text-sm text-muted-foreground">
-                    Aucune activité ces 30 derniers jours
+                    {t("learnerDashboard.noActivity")}
                   </div>
                 )}
               </CardContent>
@@ -145,7 +166,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
               <PomodoroTimer />
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">Objectif hebdomadaire</CardTitle>
+                  <CardTitle className="text-base">{t("learnerDashboard.weeklyGoal")}</CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-col items-center justify-center gap-4 py-4">
                   <div className="relative flex size-32 items-center justify-center">
@@ -159,11 +180,11 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
                     </svg>
                     <div className="absolute flex flex-col items-center">
                       <span className="text-3xl font-semibold tracking-tight">{goalPct}%</span>
-                      <span className="text-xs text-muted-foreground">atteint</span>
+                      <span className="text-xs text-muted-foreground">{t("learnerDashboard.achieved")}</span>
                     </div>
                   </div>
                   <p className="text-center text-xs text-muted-foreground">
-                    {weekTotal} / {data.weeklyGoalMinutes} min cette semaine
+                    {t("learnerDashboard.thisWeek", { current: weekTotal, goal: data.weeklyGoalMinutes })}
                   </p>
                 </CardContent>
               </Card>
@@ -173,7 +194,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
           {xpHistory && xpHistory.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">XP gagnés (30 jours)</CardTitle>
+                <CardTitle className="text-base">{t("learnerDashboard.xpEarned")}</CardTitle>
               </CardHeader>
               <CardContent>
                 <ChartContainer
@@ -196,6 +217,11 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
               </CardContent>
             </Card>
           )}
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <ScoreHistoryChart data={scoreHistory} loading={!scoreHistory} />
+            <ScoreDistributionChart data={scoreHistory} loading={!scoreHistory} />
+          </div>
         </TabsContent>
 
         <TabsContent value="quizzes" className="space-y-6 mt-4">
@@ -203,7 +229,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
             {quizHistory && quizHistory.length > 0 && (
               <Card className="lg:col-span-2">
                 <CardHeader>
-                  <CardTitle className="text-base">Score aux quiz</CardTitle>
+                  <CardTitle className="text-base">{t("learnerDashboard.quizScore")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ChartContainer
@@ -232,7 +258,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
           {quizHistory && quizHistory.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Historique des quiz</CardTitle>
+                <CardTitle className="text-base">{t("learnerDashboard.quizHistory")}</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
@@ -248,7 +274,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
                           {q.scorePercent.toFixed(0)}%
                         </span>
                         <Badge variant={q.passed ? "default" : "destructive"} className="text-xs">
-                          {q.passed ? "Réussi" : "Échoué"}
+                          {q.passed ? t("learnerDashboard.passed") : t("learnerDashboard.failed")}
                         </Badge>
                         <span className="text-xs text-muted-foreground">{formatDateTime(q.attemptedAt)}</span>
                       </div>
@@ -263,9 +289,9 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
             <Card>
               <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
                 <Target className="size-12 text-muted-foreground/40" />
-                <p className="text-sm text-muted-foreground">Aucun quiz passé pour le moment</p>
+                <p className="text-sm text-muted-foreground">{t("learnerDashboard.noQuizzes")}</p>
                 <Button variant="outline" asChild>
-                  <Link href="/learner/courses">Explorer les cours</Link>
+                  <Link href="/learner/courses">{t("learnerDashboard.exploreCourses")}</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -276,7 +302,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
           <div className="grid gap-6 lg:grid-cols-3">
             <Card className="lg:col-span-1">
               <CardHeader>
-                <CardTitle className="text-base">Maîtrise par domaine</CardTitle>
+                <CardTitle className="text-base">{t("learnerDashboard.skillMastery")}</CardTitle>
               </CardHeader>
               <CardContent>
                 {data.skillsByCategory.length > 0 ? (
@@ -293,7 +319,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
                   </ChartContainer>
                 ) : (
                   <div className="flex h-60 items-center justify-center text-sm text-muted-foreground">
-                    Pas assez de données
+                    {t("learnerDashboard.notEnoughData")}
                   </div>
                 )}
               </CardContent>
@@ -301,7 +327,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Continuer l&apos;apprentissage</CardTitle>
+                <CardTitle className="text-base">{t("learnerDashboard.continueLearning")}</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 {data.recentCourses.map((c) => (
@@ -316,14 +342,14 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
                   </div>
                 ))}
                 <Button variant="outline" asChild className="mt-2">
-                  <Link href="/learner/courses">Voir tous mes cours</Link>
+                  <Link href="/learner/courses">{t("learnerDashboard.viewAllCourses")}</Link>
                 </Button>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Échéances à venir</CardTitle>
+                <CardTitle className="text-base">{t("learnerDashboard.upcomingDeadlines")}</CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
                 {data.deadlines.map((d) => (
@@ -347,7 +373,7 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
-                Succès débloqués
+                {t("learnerDashboard.unlocked")}
                 {achievements && <span className="ml-2 text-sm font-normal text-muted-foreground">({achievements.length})</span>}
               </CardTitle>
             </CardHeader>
@@ -366,8 +392,8 @@ function LearnerDashboardContent({ data }: { data: LearnerDashboard }) {
               )) : (
                 <div className="col-span-full flex flex-col items-center gap-4 py-12 text-center">
                   <Award className="size-12 text-muted-foreground/40" />
-                  <p className="text-sm text-muted-foreground">Aucun succès débloqué pour le moment</p>
-                  <p className="text-xs text-muted-foreground/60">Continuez à apprendre pour débloquer des succès !</p>
+                  <p className="text-sm text-muted-foreground">{t("learnerDashboard.noAchievements")}</p>
+                  <p className="text-xs text-muted-foreground/60">{t("learnerDashboard.achievementHint")}</p>
                 </div>
               )}
             </CardContent>

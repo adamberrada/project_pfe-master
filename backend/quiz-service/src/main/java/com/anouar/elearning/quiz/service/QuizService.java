@@ -49,9 +49,9 @@ public interface QuizService {
 
     QuizResponse getPublishedQuizByChapter(String learnerId, String chapterId);
 
-    QuizResponse getTeacherQuizByChapter(String teacherId, String chapterId);
+    QuizResponse getTeacherQuizByChapter(String teacherId, String chapterId, String courseId);
 
-    List<QuizResponse> getAdminQuizzesByChapter(String chapterId);
+    List<QuizResponse> getAdminQuizzesByChapter(String chapterId, String courseId);
 
     QuizSubmissionResponse submitQuiz(String learnerId, String quizId, QuizSubmitRequest request);
 
